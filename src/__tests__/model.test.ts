@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   cloneElementsWithOffset, createDefaultDocument, createDefaultStyle, createElement, createId,
 } from '../core/model/factory';
+import { deserializeDocument, serializeDocument } from '../core/io/serializer';
 import type { ElementGroup, ElementType } from '../core/model/types';
 import { validateDocument } from '../core/model/validator';
 
-const types: ElementType[] = ['rect', 'ellipse', 'diamond', 'line', 'arrow', 'freehand', 'text'];
+const newShapes = ['cylinder', 'parallelogram', 'document', 'frame'] as const;
+const types: ElementType[] = ['rect', 'ellipse', 'diamond', ...newShapes, 'line', 'arrow', 'freehand', 'text'];
 const position = { x: -12, y: 7.5 };
 const label = { text: '输入', fontFamily: 'serif', fontSize: 16, color: '#123456' } as const;
 const group: ElementGroup = { id: 'g', name: '流程', collapsed: false };
@@ -200,7 +202,7 @@ describe('文档校验', () => {
 
   it.each(types)('逐一删除 %s 必需字段时均报告错误', type => {
     const element = createElement(type, position);
-    for (const key of Object.keys(element).filter(key => key !== 'label')) {
+    for (const key of Object.keys(element).filter(key => key !== 'label' && key !== 'skewRatio')) {
       const incomplete: Record<string, unknown> = { ...element };
       delete incomplete[key];
       expectInvalid(documentWith(incomplete));
@@ -216,10 +218,56 @@ describe('文档校验', () => {
     }
   });
 
-  it('连线只能绑定文档中存在的矩形、椭圆或菱形', () => {
+  it('拒绝绑定到缺失元素或独立文本', () => {
     const edge = createElement('arrow', { ...position, endBinding: { elementId: 'target', side: 'top' } });
     expectInvalid(documentWith(edge));
     const target = createElement('text', { ...position, id: 'target' });
     expectInvalid(documentWith(edge, target));
+  });
+});
+
+describe('V2 模型与 JSON 兼容性', () => {
+  it('保留旧文件缺省的阴影和标签，以及已保存的扩展字段', () => {
+    const rect = createElement('rect', position);
+    delete rect.style.shadow;
+    const doc = documentWith({ ...rect, extension: 'V1' });
+    expect(deserializeDocument(JSON.stringify(doc))).toStrictEqual({ ok: true, data: doc });
+    expect(validateDocument(doc)).toStrictEqual({ ok: true, data: { ...doc, elements: [rect] } });
+  });
+
+  it.each(newShapes)('%s 支持标签、阴影、绑定及带锚点的副本往返', type => {
+    const shape = createElement(type, { ...position, label, style: createDefaultStyle({ shadow: true }) });
+    const edge = createElement('arrow', { ...position, label, routeMode: 'curved',
+      endBinding: { elementId: shape.id, side: 'top' } });
+    const doc = { ...createDefaultDocument(), elements: [edge, shape] };
+    expect(validateDocument(doc)).toStrictEqual({ ok: true, data: doc });
+    expect(deserializeDocument(serializeDocument(doc))).toStrictEqual({ ok: true, data: doc });
+    const [edgeCopy, shapeCopy] = cloneElementsWithOffset(doc.elements, {}).elements;
+    expect(shapeCopy.id).not.toBe(shape.id);
+    expect(edgeCopy).toMatchObject({ endBinding: { elementId: shapeCopy.id, side: 'top' }, label });
+  });
+
+  it('保留平行四边形的缺省及零斜率，分组容器使用虚线和半透明底色', () => {
+    const shape = createElement('parallelogram', position);
+    expect(shape).toMatchObject({ skewRatio: 0.16 });
+    if (shape.type !== 'parallelogram') throw new Error('元素类型错误');
+    delete shape.skewRatio;
+    const doc = documentWith(shape);
+    expect(validateDocument(doc)).toStrictEqual({ ok: true, data: doc });
+    expect(createElement('parallelogram', { ...position, skewRatio: 0 })).toMatchObject({ skewRatio: 0 });
+    expect(createElement('frame', position)).toMatchObject({
+      cornerRadius: 12, style: { strokeDash: 'dashed', shadow: false, fill: '#F1F5F980' },
+    });
+  });
+
+  it.each([
+    { type: 'rect', style: { ...createDefaultStyle(), shadow: 1 } },
+    { type: 'frame', cornerRadius: '12' },
+    { type: 'parallelogram', skewRatio: '0.2' },
+    { type: 'arrow', label: { ...label, fontSize: 0 } },
+  ] as const)('文件导入和模型校验均拒绝格式错误的 $type', patch => {
+    const doc = documentWith({ ...createElement(patch.type, position), ...patch });
+    expectInvalid(doc);
+    expect(deserializeDocument(JSON.stringify(doc)).ok).toBe(false);
   });
 });

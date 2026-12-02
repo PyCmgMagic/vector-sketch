@@ -2,6 +2,10 @@ export type ElementType =
   | 'rect'
   | 'ellipse'
   | 'diamond'
+  | 'cylinder'
+  | 'parallelogram'
+  | 'document'
+  | 'frame'
   | 'line'
   | 'arrow'
   | 'freehand'
@@ -10,7 +14,7 @@ export type ElementType =
 export type ToolType = 'select' | 'hand' | ElementType;
 export type StrokeDash = 'solid' | 'dashed' | 'dotted';
 export type AnchorSide = 'top' | 'right' | 'bottom' | 'left';
-export type RouteMode = 'straight' | 'orthogonal';
+export type RouteMode = 'straight' | 'orthogonal' | 'curved';
 export type ArrowHead = 'none' | 'arrow' | 'dot';
 export type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 export type AlignDirection = 'left' | 'center-h' | 'right' | 'top' | 'center-v' | 'bottom';
@@ -42,6 +46,7 @@ export interface ElementStyle {
   strokeWidth: number;      // 1 ~ 16
   strokeDash: StrokeDash;
   opacity: number;          // 0 ~ 1
+  shadow?: boolean;
 }
 
 export interface BaseElement {
@@ -82,6 +87,28 @@ export interface DiamondElement extends BaseElement {
   label?: ShapeLabel;
 }
 
+export interface CylinderElement extends BaseElement {
+  type: 'cylinder';
+  label?: ShapeLabel;
+}
+
+export interface ParallelogramElement extends BaseElement {
+  type: 'parallelogram';
+  skewRatio?: number;
+  label?: ShapeLabel;
+}
+
+export interface DocumentElement extends BaseElement {
+  type: 'document';
+  label?: ShapeLabel;
+}
+
+export interface FrameElement extends BaseElement {
+  type: 'frame';
+  cornerRadius: number;
+  label?: ShapeLabel;
+}
+
 export interface AnchorBinding {
   elementId: string;
   side: AnchorSide;
@@ -96,6 +123,7 @@ export interface ConnectorElement extends BaseElement {
   startHead: ArrowHead;
   endHead: ArrowHead;
   routeMode: RouteMode;
+  label?: ShapeLabel;
 }
 
 export interface FreehandElement extends BaseElement {
@@ -113,15 +141,20 @@ export interface TextElement extends BaseElement {
   color: string;
 }
 
-export type CanvasElement =
+export type ConnectableShapeElement =
   | RectElement
   | EllipseElement
   | DiamondElement
+  | CylinderElement
+  | ParallelogramElement
+  | DocumentElement
+  | FrameElement;
+
+export type CanvasElement =
+  | ConnectableShapeElement
   | ConnectorElement
   | FreehandElement
   | TextElement;
-
-export type ConnectableShapeElement = RectElement | EllipseElement | DiamondElement;
 
 export interface ElementGroup {
   id: string;

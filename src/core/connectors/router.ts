@@ -1,6 +1,5 @@
 import type {
   AnchorBinding,
-  AnchorSide,
   Bounds,
   CanvasElement,
   ConnectableShapeElement,
@@ -8,30 +7,28 @@ import type {
   Point,
   RouteMode,
 } from '../model/types';
-import { getAnchorWorldPoint, isConnectableShape } from './anchors';
+import { getAnchorNormal, getAnchorWorldPoint, isConnectableShape } from './anchors';
 
 const STUB = 24;
-const sides: AnchorSide[] = ['top', 'right', 'bottom', 'left'];
-const normals: Record<AnchorSide, Point> = {
-  top: { x: 0, y: -1 },
-  right: { x: 1, y: 0 },
-  bottom: { x: 0, y: 1 },
-  left: { x: -1, y: 0 },
-};
 
 interface Endpoint {
   point: Point;
   stub: Point;
+  normal?: Point;
 }
 
 function endpoint(saved: Point, binding: AnchorBinding | null, shape?: ConnectableShapeElement): Endpoint {
-  if (!binding || !shape) return { point: saved, stub: saved };
+  if (!binding || !shape) {
+    return { point: saved, stub: saved, normal: binding ? getAnchorNormal(binding.side, 0) : undefined };
+  }
 
   const point = getAnchorWorldPoint(shape, binding.side);
   // Use the nearest world-axis normal so even obliquely rotated ports stay orthogonal.
-  const turns = (Math.round(shape.rotation / 90) % 4 + 4) % 4;
-  const normal = normals[sides[(sides.indexOf(binding.side) + turns) % 4]];
-  return { point, stub: { x: point.x + normal.x * STUB, y: point.y + normal.y * STUB } };
+  const normal = getAnchorNormal(binding.side, Math.round(shape.rotation / 90) * 90);
+  return {
+    point, stub: { x: point.x + normal.x * STUB, y: point.y + normal.y * STUB },
+    normal: getAnchorNormal(binding.side, shape.rotation),
+  };
 }
 
 function samePoint(a: Point, b: Point): boolean {
@@ -40,6 +37,16 @@ function samePoint(a: Point, b: Point): boolean {
 
 function route(mode: RouteMode, start: Endpoint, end: Endpoint): Point[] {
   if (mode === 'straight') return [start.point, end.point];
+  if (mode === 'curved') {
+    const dx = end.point.x - start.point.x;
+    const dy = end.point.y - start.point.y;
+    const offset = Math.max(48, Math.min(180, Math.hypot(dx, dy) * 0.4));
+    const direction = Math.abs(dx) >= Math.abs(dy)
+      ? { x: dx < 0 ? -1 : 1, y: 0 } : { x: 0, y: dy < 0 ? -1 : 1 };
+    const control = (p: Point, n: Point) => ({ x: p.x + offset * n.x, y: p.y + offset * n.y });
+    return [start.point, control(start.point, start.normal ?? direction),
+      control(end.point, end.normal ?? { x: -direction.x, y: -direction.y }), end.point];
+  }
   const a = start.stub;
   const b = end.stub;
   if (samePoint(start.point, end.point) && samePoint(a, b)) return [start.point];
@@ -62,7 +69,7 @@ function route(mode: RouteMode, start: Endpoint, end: Endpoint): Point[] {
     viaX(Math.min(a.x, b.x) - STUB), viaX(Math.max(a.x, b.x) + STUB),
     viaY(Math.min(a.y, b.y) - STUB), viaY(Math.max(a.y, b.y) + STUB),
   ];
-  let best: Point[] = [];
+  let best: Point[] = [start.point, end.point];
   let bestLength = Infinity;
   let bestBends = Infinity;
   for (const channel of channels) {
@@ -92,10 +99,14 @@ function route(mode: RouteMode, start: Endpoint, end: Endpoint): Point[] {
   return best;
 }
 
-export function computeConnectorPathPoints(connector: ConnectorElement, elements: CanvasElement[]): Point[] {
+type ElementLookup = CanvasElement[] | ReadonlyMap<string, CanvasElement>;
+
+// For a cubic the two interior points are its Bézier controls.
+export function computeConnectorPathPoints(connector: ConnectorElement, elements: ElementLookup): Point[] {
   function target(binding: AnchorBinding | null): ConnectableShapeElement | undefined {
     if (!binding) return undefined;
-    const el = elements.find(element => element.id === binding.elementId);
+    const el = Array.isArray(elements)
+      ? elements.find(element => element.id === binding.elementId) : elements.get(binding.elementId);
     return el && isConnectableShape(el) ? el : undefined;
   }
   return route(
@@ -105,12 +116,75 @@ export function computeConnectorPathPoints(connector: ConnectorElement, elements
   );
 }
 
+function cubicPoint([p0, p1, p2, p3]: Point[], t: number): Point {
+  const u = 1 - t;
+  const axis = (k: keyof Point) =>
+    u ** 3 * p0[k] + 3 * u ** 2 * t * p1[k] + 3 * u * t ** 2 * p2[k] + t ** 3 * p3[k];
+  return { x: axis('x'), y: axis('y') };
+}
+
+function quadraticRoots(a: number, b: number, c: number): number[] {
+  if (a === 0) return b === 0 ? [] : [-c / b];
+  const discriminant = b * b - 4 * a * c;
+  if (discriminant < 0) return [];
+  if (discriminant === 0) return [-b / (2 * a)];
+  // Avoid subtracting nearly equal numbers for almost-linear derivatives.
+  const q = -0.5 * (b + (b < 0 ? -1 : 1) * Math.sqrt(discriminant));
+  return [q / a, c / q];
+}
+
+function polylineMidpoint(points: Point[]): Point {
+  const lengths = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
+  let remaining = lengths.reduce((total, n) => total + n, 0) / 2;
+  for (const [i, length] of lengths.entries()) {
+    if (length > 0 && remaining <= length) {
+      const ratio = remaining / length;
+      return {
+        x: points[i].x + (points[i + 1].x - points[i].x) * ratio,
+        y: points[i].y + (points[i + 1].y - points[i].y) * ratio,
+      };
+    }
+    remaining -= length;
+  }
+  return { ...points[0] };
+}
+
+export function computeConnectorSvgPath(connector: ConnectorElement, elements: CanvasElement[]): { d: string; midpoint: Point } {
+  const points = computeConnectorPathPoints(connector, elements);
+  return connectorPathFromPoints(connector.routeMode, points);
+}
+
+export function connectorPathFromPoints(mode: RouteMode, points: Point[]): { d: string; midpoint: Point } {
+  if (mode === 'curved') {
+    const [p0, p1, p2, p3] = points;
+    const d = `M ${p0.x} ${p0.y} C ${p1.x} ${p1.y} ${p2.x} ${p2.y} ${p3.x} ${p3.y}`;
+    return { d, midpoint: cubicPoint(points, 0.5) };
+  }
+  const vertices = points.length === 1 ? [points[0], points[0]] : points;
+  return { d: pointsToPolylineSvgPath(vertices), midpoint: polylineMidpoint(vertices) };
+}
+
 export function pointsToPolylineSvgPath(points: Point[]): string {
   return points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
 }
 
-export function computeConnectorBounds(points: Point[]): Bounds {
+export function computeConnectorBounds(points: Point[], mode?: RouteMode): Bounds {
   if (points.length === 0) return { x: 0, y: 0, width: 0, height: 0 };
+  if (mode === 'curved') {
+    const [p0, p1, p2, p3] = points;
+    const extrema = [p0, p3];
+    for (const axis of ['x', 'y'] as const) {
+      // Solve B'(t) / 3 = a*t² + b*t + c on the interior of the curve.
+      const c = p1[axis] - p0[axis];
+      const v = p2[axis] - p1[axis];
+      const a = p3[axis] - p2[axis] - 2 * v + c;
+      const b = 2 * (v - c);
+      for (const t of quadraticRoots(a, b, c)) {
+        if (t > 0 && t < 1) extrema.push(cubicPoint(points, t));
+      }
+    }
+    return computeConnectorBounds(extrema);
+  }
   let left = points[0].x;
   let right = left;
   let top = points[0].y;
@@ -137,15 +211,15 @@ export function syncBoundConnectors(elements: CanvasElement[], changedIds?: Set<
     const endShape = endBinding ? shapes.get(endBinding.elementId) : undefined;
     const detached = (startBinding && !startShape) || (endBinding && !endShape);
     if (!detached && !changedIds?.has(element.id)) {
-      if (!startBinding && !endBinding) return element;
+      if (!startBinding && !endBinding && element.routeMode !== 'curved') return element;
       if (changedIds && !(startShape && changedIds.has(startShape.id)) && !(endShape && changedIds.has(endShape.id))) {
         return element;
       }
     }
 
-    const start = endpoint(element.startPoint, startBinding, startShape);
-    const end = endpoint(element.endPoint, endBinding, endShape);
-    const bounds = computeConnectorBounds(route(element.routeMode, start, end));
+    const start = endpoint(element.startPoint, startShape ? startBinding : null, startShape);
+    const end = endpoint(element.endPoint, endShape ? endBinding : null, endShape);
+    const bounds = computeConnectorBounds(route(element.routeMode, start, end), element.routeMode);
     if (!detached && samePoint(element.startPoint, start.point) && samePoint(element.endPoint, end.point)
         && element.x === bounds.x && element.y === bounds.y
         && element.width === bounds.width && element.height === bounds.height) return element;

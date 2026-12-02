@@ -10,6 +10,9 @@ import { FONT_FAMILY_STACKS, generateCleanSvg } from '../core/io/exportSvg';
 import { copyPngToClipboard, copySvgToClipboard, svgStringToPngBlob } from '../core/io/exportPng';
 import { COLOR_PALETTES } from '../presets/palettes';
 import { DIAGRAM_TEMPLATES } from '../presets/templates';
+import { isConnectableShape } from '../core/connectors/anchors';
+import { boundsIntersect } from '../core/geometry/bounds';
+import { validateDocument } from '../core/model/validator';
 
 const style: ElementStyle = {
   stroke: '#112233', fill: '#ffffff', strokeWidth: 2, strokeDash: 'solid', opacity: 1,
@@ -111,9 +114,14 @@ describe('内置预设', () => {
     ]);
   });
 
-  it('提供三套指定模板', () => {
-    expect(DIAGRAM_TEMPLATES.map(template => template.name)).toEqual([
-      'Web 三层系统架构图', '算法执行流程图', '实验数据处理原理图',
+  it('提供六套指定模板及筛选分类', () => {
+    expect(DIAGRAM_TEMPLATES.map(t => [t.id, t.name, t.category])).toEqual([
+      ['microservices-arch', '云原生微服务架构图', '系统架构'],
+      ['transformer-arch', 'Transformer 核心结构原理图', '科研学术'],
+      ['algorithm-flow', '算法执行流程图', '算法流程'],
+      ['experiment-pipeline', '实验数据处理与评估管线', '科研学术'],
+      ['order-state-machine', '订单支付状态流转图', '工程建模'],
+      ['course-er-diagram', '教务选课系统 E-R 关系图', '工程建模'],
     ]);
   });
 
@@ -135,13 +143,45 @@ describe('内置预设', () => {
         expect(binding).toBeTruthy();
         const target = doc.elements.find(el => el.id === binding?.elementId);
         if (!target || !binding) throw new Error('找不到锚点图形');
-        expect(['rect', 'ellipse', 'diamond']).toContain(target.type);
+        expect(isConnectableShape(target)).toBe(true);
         const side = binding.side;
-        const dx = side === 'left' ? -target.width / 2 : side === 'right' ? target.width / 2 : 0;
-        const dy = side === 'top' ? -target.height / 2 : side === 'bottom' ? target.height / 2 : 0;
+        let dx = side === 'left' ? -target.width / 2 : side === 'right' ? target.width / 2 : 0;
+        let dy = side === 'top' ? -target.height / 2 : side === 'bottom' ? target.height / 2 : 0;
+        if (target.type === 'parallelogram') {
+          const skew = target.width * Math.min(target.skewRatio ?? 0.16, 0.3);
+          dx += (side === 'top' || side === 'left' ? skew : -skew) / 2;
+        }
+        if (target.type === 'document' && side === 'bottom') dy -= Math.min(14, 0.16 * target.height);
         const rad = target.rotation * Math.PI / 180;
         expect(endpoint.x).toBeCloseTo(target.x + target.width / 2 + dx * Math.cos(rad) - dy * Math.sin(rad));
         expect(endpoint.y).toBeCloseTo(target.y + target.height / 2 + dx * Math.sin(rad) + dy * Math.cos(rad));
+      }
+    }
+  });
+
+  it.each(DIAGRAM_TEMPLATES)('$name 通过模型校验，节点互不重叠且完整导出标签', ({ document: doc }) => {
+    expect(validateDocument(doc)).toEqual({ ok: true, data: doc });
+    const svg = generateCleanSvg(doc, [], options);
+    expect(svg).not.toMatch(/NaN|Infinity|undefined/);
+    const shapes = doc.elements.filter(isConnectableShape);
+    const nodes = shapes.filter(el => el.type !== 'frame');
+    for (const [i, a] of nodes.entries()) {
+      for (const b of nodes.slice(i + 1)) expect(boundsIntersect(a, b), a.name + ' / ' + b.name).toBe(false);
+    }
+    for (const frame of shapes.filter(el => el.type === 'frame')) {
+      const children = nodes.filter(el => el.groupId === frame.groupId);
+      expect(children.length).toBeGreaterThan(0);
+      for (const child of children) {
+        expect(doc.elements.indexOf(frame)).toBeLessThan(doc.elements.indexOf(child));
+        expect(frame.x).toBeLessThan(child.x);
+        expect(frame.y).toBeLessThan(child.y);
+        expect(frame.x + frame.width).toBeGreaterThan(child.x + child.width);
+        expect(frame.y + frame.height).toBeGreaterThan(child.y + child.height);
+      }
+    }
+    for (const el of doc.elements) {
+      if ('label' in el && el.label) {
+        for (const line of el.label.text.split('\n')) expect(svg).toContain('>' + line.replaceAll('&', '&amp;') + '<');
       }
     }
   });

@@ -1,4 +1,9 @@
 import type { Bounds, CanvasElement, Point, ViewportState } from '../model/types';
+import { computeConnectorBounds, computeConnectorPathPoints } from '../connectors/router';
+
+export function roundCoord(value: number): number {
+  return Math.round(value);
+}
 
 export function screenToWorld(point: Point, viewport: ViewportState): Point {
   return {
@@ -33,6 +38,10 @@ export function getElementCenter(el: Bounds): Point {
 export function getElementAABB(el: CanvasElement): Bounds {
   const { x, y, width, height } = el;
   if (el.type === 'line' || el.type === 'arrow') {
+    if (el.routeMode === 'curved') {
+      if (el.startBinding || el.endBinding) return { x, y, width, height };
+      return computeConnectorBounds(computeConnectorPathPoints(el, []), 'curved');
+    }
     const ends = normalizeRectBounds(el.startPoint, el.endPoint);
     // A routed connector can extend beyond both world-space endpoints.
     if (el.routeMode === 'orthogonal'

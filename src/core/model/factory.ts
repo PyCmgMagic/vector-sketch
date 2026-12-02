@@ -1,3 +1,4 @@
+import { isConnectableShape } from '../connectors/anchors';
 import type {
   AnchorBinding,
   CanvasElement,
@@ -10,14 +11,21 @@ import type {
   TextElement,
 } from './types';
 
-const defaults: Record<ElementType, { name: string; width: number; height: number }> = {
+const defaults: Record<ElementType, {
+  name: string; width: number; height: number; style?: Partial<ElementStyle>;
+}> = {
   rect: { name: '矩形', width: 120, height: 80 },
   ellipse: { name: '椭圆', width: 120, height: 80 },
   diamond: { name: '菱形', width: 120, height: 80 },
-  line: { name: '直线', width: 120, height: 0 },
-  arrow: { name: '箭头', width: 120, height: 0 },
-  freehand: { name: '画笔', width: 80, height: 32 },
-  text: { name: '文本', width: 120, height: 32 },
+  cylinder: { name: '数据库', width: 140, height: 100, style: { stroke: '#0F766E', fill: '#CCFBF1' } },
+  parallelogram: { name: '输入输出', width: 160, height: 80, style: { stroke: '#1E3A8A', fill: '#DBEAFE' } },
+  document: { name: '文档', width: 140, height: 100, style: { stroke: '#334155', fill: '#F1F5F9' } },
+  frame: { name: '分组容器', width: 360, height: 220,
+    style: { stroke: '#475569', fill: '#F1F5F980', strokeDash: 'dashed' } },
+  line: { name: '直线', width: 120, height: 0, style: { fill: 'none' } },
+  arrow: { name: '箭头', width: 120, height: 0, style: { fill: 'none' } },
+  freehand: { name: '画笔', width: 80, height: 32, style: { fill: 'none' } },
+  text: { name: '文本', width: 120, height: 32, style: { fill: 'none' } },
 };
 
 export function createId(prefix = 'el'): string {
@@ -32,6 +40,7 @@ export function createDefaultStyle(overrides: Partial<ElementStyle> = {}): Eleme
     strokeWidth: overrides.strokeWidth ?? 2,
     strokeDash: overrides.strokeDash ?? 'solid',
     opacity: overrides.opacity ?? 1,
+    shadow: overrides.shadow ?? false,
   };
 }
 
@@ -59,7 +68,7 @@ export function createElement(
   const { x, y } = partial;
   const width = partial.width ?? defaults[type].width;
   const height = partial.height ?? defaults[type].height;
-  const closedShape = type === 'rect' || type === 'ellipse' || type === 'diamond';
+  const label = 'label' in partial && partial.label ? { label: { ...partial.label } } : {};
   const base = {
     id: partial.id ?? createId(type),
     name: partial.name ?? defaults[type].name,
@@ -68,19 +77,23 @@ export function createElement(
     rotation: partial.rotation ?? 0,
     visible: partial.visible ?? true,
     locked: partial.locked ?? false,
-    style: createDefaultStyle(closedShape ? partial.style : { fill: 'none', ...partial.style }),
+    style: createDefaultStyle({ ...defaults[type].style, ...partial.style }),
   };
 
   switch (type) {
-    case 'rect':
     case 'ellipse':
-    case 'diamond': {
-      const label = 'label' in partial && partial.label ? { label: { ...partial.label } } : {};
-      if (type === 'rect') {
-        const cornerRadius = 'cornerRadius' in partial ? partial.cornerRadius ?? 0 : 0;
-        return { ...base, type, ...label, cornerRadius };
-      }
+    case 'diamond':
+    case 'cylinder':
+    case 'document':
       return { ...base, type, ...label };
+    case 'rect':
+    case 'frame': {
+      const radius = 'cornerRadius' in partial ? partial.cornerRadius : undefined;
+      return { ...base, type, ...label, cornerRadius: radius ?? (type === 'frame' ? 12 : 0) };
+    }
+    case 'parallelogram': {
+      const ratio = 'skewRatio' in partial ? partial.skewRatio : undefined;
+      return { ...base, type, ...label, skewRatio: ratio ?? 0.16 };
     }
     case 'line':
     case 'arrow': {
@@ -88,7 +101,7 @@ export function createElement(
       const startPoint = { ...(options.startPoint ?? { x, y }) };
       const endPoint = { ...(options.endPoint ?? { x: x + width, y: y + height }) };
       return {
-        ...base, type,
+        ...base, type, ...label,
         width: partial.width ?? Math.abs(endPoint.x - startPoint.x),
         height: partial.height ?? Math.abs(endPoint.y - startPoint.y),
         startPoint, endPoint,
@@ -133,7 +146,7 @@ export function cloneElementsWithOffset(
 
   for (const copy of copies) {
     const id = createId(copy.type);
-    if (copy.type === 'rect' || copy.type === 'ellipse' || copy.type === 'diamond') {
+    if (isConnectableShape(copy)) {
       shapeIds.set(copy.id, id);
     }
     copy.id = id;

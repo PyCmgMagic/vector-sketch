@@ -1,12 +1,13 @@
 import { create } from 'zustand';
+import { isConnectableShape } from '../core/connectors/anchors';
 import { syncBoundConnectors } from '../core/connectors/router';
-import { getElementCenter, getUnionBounds, screenToWorld } from '../core/geometry/bounds';
+import { getElementCenter, getUnionBounds, roundCoord, screenToWorld } from '../core/geometry/bounds';
 import {
   beginHistoryTransaction, cancelHistoryTransaction, commitHistoryTransaction,
   createHistoryState, pushHistory, redoHistory, undoHistory,
 } from '../core/history/historyStack';
 import { loadDraftFromStorage, saveDraftToStorage } from '../core/io/serializer';
-import { cloneElementsWithOffset, createDefaultDocument, createId } from '../core/model/factory';
+import { cloneElementsWithOffset, createDefaultDocument, createElement, createId } from '../core/model/factory';
 import type {
   CanvasElement, DocumentSchema, DocumentSnapshot, ElementGroup, HistoryState, ViewportState,
 } from '../core/model/types';
@@ -17,6 +18,12 @@ import type { EditorStoreState } from './editorStoreTypes';
 const defaultName = '未命名示意图';
 const initialViewport = (): ViewportState => ({ panX: 0, panY: 0, zoom: 1 });
 const clampZoom = (zoom: number) => Math.min(5, Math.max(0.1, zoom));
+const extensionDirections = {
+  top: { dx: 0, dy: -140, opposite: 'bottom' }, bottom: { dx: 0, dy: 140, opposite: 'top' },
+  left: { dx: -140, dy: 0, opposite: 'right' }, right: { dx: 140, dy: 0, opposite: 'left' },
+} as const;
+
+type DocumentSettings = Pick<DocumentSchema, 'name' | 'canvas'>;
 
 function selectedElements({ selectedIds, document }: EditorStoreState) {
   const ids = new Set(selectedIds);
@@ -51,19 +58,28 @@ function groupIds(elements: CanvasElement[]) {
 }
 
 export const useEditorStore = create<EditorStoreState>((set, get) => {
+  // Only crossing a document replacement restores paper settings and the title.
+  // Ordinary element edits keep their existing snapshot semantics.
+  const replacementSettings = new WeakMap<DocumentSnapshot, DocumentSettings>();
+  function rememberSettings(snapshot: DocumentSnapshot | undefined, document: DocumentSchema) {
+    if (snapshot) replacementSettings.set(snapshot, { name: document.name, canvas: { ...document.canvas } });
+  }
+
   function edit(
     patch: Partial<DocumentSnapshot>,
     options: {
       changedIds?: Set<string>;
       recordHistory?: boolean;
+      finishPendingTransaction?: boolean;
       selection?: string[];
       editingElementId?: string | null;
     } = {},
   ) {
-    const { document, history } = get();
+    const { document, history: currentHistory } = get();
     const elements = patch.elements ?? document.elements;
     const groups = patch.groups ?? document.groups;
     if (elements === document.elements && groups === document.groups) return;
+    const history = options.finishPendingTransaction ? commitHistoryTransaction(currentHistory, document) : currentHistory;
     set({
       document: {
         ...document, groups, updatedAt: new Date().toISOString(),
@@ -108,18 +124,29 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     }, { selection, changedIds: new Set(selection), editingElementId: null });
   }
 
-  function restore(history: HistoryState, snapshot: DocumentSnapshot | null) {
+  function restore(history: HistoryState, snapshot: DocumentSnapshot | null, settings?: DocumentSettings) {
     const { document, selectedIds } = get();
     set({
       history, editingElementId: null,
       selectedIds: validIds(selectedIds, snapshot?.elements ?? document.elements),
-      ...(snapshot && { document: { ...document, ...snapshot, updatedAt: new Date().toISOString() } }),
+      ...(snapshot && { document: { ...document, ...settings, ...snapshot, updatedAt: new Date().toISOString() } }),
     });
   }
 
-  function openDocument(document: DocumentSchema) {
+  function travelHistory(direction: 'undo' | 'redo') {
+    const { history, document } = get();
+    const committed = commitHistoryTransaction(history, document);
+    const undoing = direction === 'undo';
+    const target = (undoing ? committed.past : committed.future).at(-1);
+    const result = (undoing ? undoHistory : redoHistory)(committed, document);
+    const settings = target && replacementSettings.get(target);
+    if (settings) rememberSettings((undoing ? result.history.future : result.history.past).at(-1), document);
+    restore(result.history, result.snapshot, settings);
+  }
+
+  function openDocument(document: DocumentSchema, history = createHistoryState()) {
     set({
-      document, history: createHistoryState(), selectedIds: [], editingElementId: null,
+      document, history, selectedIds: [], editingElementId: null,
       viewport: initialViewport(), activeTool: 'select', activeGuides: [], hoveredAnchor: null,
       contextMenu: null, templateModalOpen: false, exportModalOpen: false, shortcutModalOpen: false,
     });
@@ -129,7 +156,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     document: loadDraftFromStorage() ?? createDefaultDocument(defaultName),
     history: createHistoryState(), selectedIds: [], activeTool: 'select', viewport: initialViewport(),
     editingElementId: null, clipboard: null, activeGuides: [], hoveredAnchor: null,
-    contextMenu: null, toasts: [], leftPanelOpen: true, rightPanelOpen: true,
+    contextMenu: null, toasts: [], leftPanelOpen: true, leftPanelTab: 'layers', rightPanelOpen: true,
     exportModalOpen: false, templateModalOpen: false, shortcutModalOpen: false,
 
     newDocument: () => openDocument(createDefaultDocument(defaultName)),
@@ -140,10 +167,16 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         return;
       }
       const { elements } = result.data;
+      let history: HistoryState | undefined;
+      if (!options?.silent && elements.length) {
+        const previous = get();
+        history = pushHistory(commitHistoryTransaction(previous.history, previous.document), previous.document);
+        rememberSettings(history.past.at(-1), previous.document);
+      }
       openDocument({
         ...result.data,
         elements: syncBoundConnectors(elements, new Set(elements.map(el => el.id))),
-      });
+      }, history);
       if (!options?.silent) get().pushToast('success', `已打开「${doc.name}」`);
     },
     renameDocument(name) {
@@ -198,6 +231,35 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     },
     duplicateSelection() {
       insertCopies({ elements: selectedElements(get()), groups: get().document.groups });
+    },
+    extendFromAnchor(sourceId, side) {
+      const { elements } = get().document;
+      const source = elements.find(el => el.id === sourceId);
+      if (!source || source.locked || !isConnectableShape(source)) return null;
+
+      const { dx, dy, opposite } = extensionDirections[side];
+      const node = {
+        ...structuredClone(source), id: createId(source.type), groupId: null, visible: true,
+        x: roundCoord(source.x + dx), y: roundCoord(source.y + dy),
+        width: roundCoord(source.width), height: roundCoord(source.height), rotation: roundCoord(source.rotation),
+      };
+      const centers = elements.map(getElementCenter);
+      const crossAxis = dx === 0 ? 'x' : 'y';
+      for (;;) {
+        const center = getElementCenter(node);
+        if (!centers.some(p => Math.hypot(center.x - p.x, center.y - p.y) < 32)) break;
+        const next = node[crossAxis] + 48;
+        if (next === node[crossAxis]) return null;
+        node[crossAxis] = next;
+      }
+      const arrow = createElement('arrow', {
+        x: source.x, y: source.y, routeMode: 'orthogonal',
+        startBinding: { elementId: sourceId, side }, endBinding: { elementId: node.id, side: opposite },
+      });
+      edit({ elements: [...elements, arrow, node] }, {
+        changedIds: new Set([arrow.id]), selection: [node.id], editingElementId: null, finishPendingTransaction: true,
+      });
+      return node.id;
     },
 
     moveSelection(dx, dy, options) {
@@ -283,16 +345,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       const result = cancelHistoryTransaction(get().history);
       if (result.restoreSnapshot) restore(result.history, result.restoreSnapshot);
     },
-    undo() {
-      const { history, document } = get();
-      const result = undoHistory(history, document);
-      restore(result.history, result.snapshot);
-    },
-    redo() {
-      const { history, document } = get();
-      const result = redoHistory(history, document);
-      restore(result.history, result.snapshot);
-    },
+    undo: () => travelHistory('undo'),
+    redo: () => travelHistory('redo'),
 
     setActiveTool: activeTool => set({ activeTool }),
     setSelectedIds: ids => set({ selectedIds: validIds(ids, get().document.elements) }),
@@ -354,6 +408,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     setPanelOpen(side, open) {
       set(side === 'left' ? { leftPanelOpen: open } : { rightPanelOpen: open });
     },
+    setLeftPanelTab: leftPanelTab => set({ leftPanelTab }),
     setModalOpen(modal, open) {
       const keys = { template: 'templateModalOpen', export: 'exportModalOpen', shortcut: 'shortcutModalOpen' } as const;
       set({ [keys[modal]]: open });

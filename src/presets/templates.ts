@@ -1,7 +1,9 @@
 import type {
   AnchorSide, CanvasElement, ColorPalette, ConnectableShapeElement, ConnectorElement,
-  DiagramTemplate, ElementGroup, ElementStyle, Point, RectElement, TextElement,
+  DiagramTemplate, ElementGroup, ElementStyle, RouteMode,
 } from '../core/model/types'
+import { getAnchorWorldPoint } from '../core/connectors/anchors'
+import { syncBoundConnectors } from '../core/connectors/router'
 import { COLOR_PALETTES } from './palettes'
 
 type Box = [x: number, y: number, width: number, height: number]
@@ -25,54 +27,45 @@ function base(id: string, name: string, box: Box, groupId: string | null, stroke
 
 function node(
   id: string, name: string, type: ConnectableShapeElement['type'],
-  box: Box, parent: ElementGroup, color: Swatch,
+  box: Box, parent: ElementGroup, color: Swatch, options: { shadow?: boolean; radius?: number } = {},
 ): ConnectableShapeElement {
   const props = {
-    ...base(id, name, box, parent.id, color.stroke, color.fill),
+    ...base(id, name.replace(/\n/g, ' '), box, parent.id, color.stroke, color.fill),
     label: { text: name, fontFamily: 'sans' as const, fontSize: 16, color: color.textColor },
   }
-  if (type === 'rect') return { ...props, type, cornerRadius: 8 }
+  if (options.shadow) props.style.shadow = true
+  if (type === 'rect') return { ...props, type, cornerRadius: options.radius ?? 10 }
+  if (type === 'frame') {
+    props.style.strokeDash = 'dashed'
+    props.style.strokeWidth = 1
+    props.style.fill = color.fill + '66'
+    return { ...props, type, cornerRadius: 12 }
+  }
   return { ...props, type }
-}
-
-function caption(
-  id: string, text: string, box: Box, parent: ElementGroup, color: Swatch,
-): TextElement {
-  return {
-    ...base(id, text, box, parent.id, 'none', 'none'),
-    type: 'text', text, fontFamily: 'sans', fontSize: 16, fontWeight: 'bold',
-    textAlign: 'center', color: color.textColor,
-  }
-}
-
-// Built-in nodes start unrotated. Deriving endpoints from their boxes keeps
-// saved coordinates and bindings in agreement when the layout is adjusted.
-function anchor(node: ConnectableShapeElement, side: AnchorSide): Point {
-  const { x, y, width, height } = node
-  switch (side) {
-    case 'top': return { x: x + width / 2, y }
-    case 'right': return { x: x + width, y: y + height / 2 }
-    case 'bottom': return { x: x + width / 2, y: y + height }
-    case 'left': return { x, y: y + height / 2 }
-  }
 }
 
 function link(
   from: ConnectableShapeElement, fromSide: AnchorSide,
   to: ConnectableShapeElement, toSide: AnchorSide,
+  options: {
+    text?: string; routeMode?: RouteMode; type?: ConnectorElement['type']
+    stroke?: string
+  } = {},
 ): ConnectorElement {
-  const start = anchor(from, fromSide)
-  const end = anchor(to, toSide)
+  const start = getAnchorWorldPoint(from, fromSide)
+  const end = getAnchorWorldPoint(to, toSide)
   const box: Box = [
     Math.min(start.x, end.x), Math.min(start.y, end.y),
     Math.abs(start.x - end.x), Math.abs(start.y - end.y),
   ]
   return {
     ...base(`${from.id}-to-${to.id}`, `${from.name} → ${to.name}`, box,
-      from.groupId === to.groupId ? from.groupId : null, '#334155', 'none'),
-    type: 'arrow', startPoint: start, endPoint: end, routeMode: 'orthogonal',
+      from.groupId === to.groupId ? from.groupId : null, options.stroke ?? '#475569', 'none'),
+    type: options.type ?? 'arrow', startPoint: start, endPoint: end, routeMode: options.routeMode ?? 'orthogonal',
     startBinding: { elementId: from.id, side: fromSide },
-    endBinding: { elementId: to.id, side: toSide }, startHead: 'none', endHead: 'arrow',
+    endBinding: { elementId: to.id, side: toSide }, startHead: 'none',
+    endHead: options.type === 'line' ? 'none' : 'arrow',
+    ...(options.text && { label: { text: options.text, fontFamily: 'sans', fontSize: 14, color: options.stroke ?? '#334155' } }),
   }
 }
 
@@ -83,85 +76,145 @@ function template(
   return {
     id, name, category, description,
     document: {
-      schemaVersion: 1, name, updatedAt: '2026-12-01T00:00:00.000Z',
+      schemaVersion: 1, name, updatedAt: '2026-12-02T00:00:00.000Z',
       canvas: { background: '#FFFFFF', theme: 'light', gridEnabled: true, gridSize: 20, snapEnabled: true },
-      groups: Object.fromEntries(groups.map((entry) => [entry.id, entry])), elements,
+      groups: Object.fromEntries(groups.map((entry) => [entry.id, entry])), elements: syncBoundConnectors(elements),
     },
   }
 }
 
-function webArchitecture(): DiagramTemplate {
+function microservices(): DiagramTemplate {
   const [blue, slate, teal] = swatches('academic-slate')
-  const ui = group('web-ui', '表示层')
-  const api = group('web-api', '业务层')
-  const data = group('web-data', '数据层')
-  const search = node('web-search', '课程检索页', 'rect', [40, 92, 172, 64], ui, blue)
-  const upload = node('web-upload', '作业上传页', 'rect', [40, 200, 172, 64], ui, blue)
-  const catalog = node('web-catalog', '课程查询服务', 'rect', [296, 92, 172, 64], api, slate)
-  const files = node('web-files', '附件管理服务', 'rect', [296, 200, 172, 64], api, slate)
-  const db = node('web-db', '课程数据库', 'rect', [552, 92, 172, 64], data, teal)
-  const blobs = node('web-objects', '作业对象存储', 'rect', [552, 200, 172, 64], data, teal)
+  const ingress = group('cloud-ingress', '接入网关层')
+  const core = group('cloud-core', '核心微服务层')
+  const data = group('cloud-data', '数据存储层')
+  const frames = [
+    node('ingress-frame', ingress.name, 'frame', [40, 40, 216, 344], ingress, slate),
+    node('core-frame', core.name, 'frame', [432, 40, 216, 344], core, blue),
+    node('data-frame', data.name, 'frame', [824, 40, 216, 344], data, teal),
+  ]
+  const client = node('cloud-client', '客户端', 'rect', [68, 84, 160, 64], ingress, slate)
+  const gateway = node('cloud-gateway', 'API 网关', 'rect', [68, 220, 160, 64], ingress, blue, { shadow: true })
+  const order = node('cloud-order', '订单服务', 'rect', [460, 108, 160, 64], core, blue, { shadow: true })
+  const catalog = node('cloud-catalog', '商品服务', 'rect', [460, 268, 160, 64], core, blue, { shadow: true })
+  const mysql = node('cloud-mysql', 'MySQL 主从', 'cylinder', [852, 100, 160, 80], data, teal)
+  const redis = node('cloud-redis', 'Redis 集群', 'cylinder', [852, 260, 160, 80], data, teal)
+  return template('microservices-arch', '云原生微服务架构图', '系统架构',
+    '追踪请求从网关到订单数据库和商品缓存的两条路径。', [ingress, core, data], [
+      ...frames, link(client, 'bottom', gateway, 'top', { text: 'HTTPS' }),
+      link(gateway, 'right', order, 'left', { text: 'gRPC', routeMode: 'curved' }),
+      link(gateway, 'bottom', catalog, 'left', { routeMode: 'curved' }),
+      link(order, 'right', mysql, 'left', { text: 'SQL' }),
+      link(catalog, 'right', redis, 'left', { text: 'Cache' }),
+      client, gateway, order, catalog, mysql, redis,
+    ])
+}
 
-  return template('web-three-tier', 'Web 三层系统架构图', '系统架构',
-    '展示课程检索与作业上传两条请求路径。', [ui, api, data], [
-      link(search, 'right', catalog, 'left'), link(catalog, 'right', db, 'left'),
-      link(upload, 'right', files, 'left'), link(files, 'right', blobs, 'left'),
-      caption('web-ui-title', ui.name, [40, 40, 172, 28], ui, blue),
-      caption('web-api-title', api.name, [296, 40, 172, 28], api, slate),
-      caption('web-data-title', data.name, [552, 40, 172, 28], data, teal),
-      search, upload, catalog, files, db, blobs,
+function transformer(): DiagramTemplate {
+  const [blue, , green, violet] = swatches('nature-vivid')
+  const inputs = group('model-inputs', '输入表示')
+  const encoder = group('model-encoder', '编码器块')
+  const frame = node('encoder-frame', '编码器块 · Encoder Block × N', 'frame', [108, 244, 640, 512], encoder, violet)
+  const embed = node('model-embed', '输入嵌入', 'rect', [150, 40, 170, 60], inputs, blue)
+  const position = node('model-position', '位置编码', 'rect', [343, 40, 170, 60], inputs, blue)
+  const sum = node('model-sum', '向量相加', 'rect', [320, 156, 216, 60], inputs, green)
+  const attention = node('encoder-attention', '多头注意力\nMulti-Head Attention', 'rect', [320, 284, 216, 68], encoder, blue)
+  const norm1 = node('encoder-norm1', '相加与归一化 · Add & Norm', 'rect', [316, 412, 224, 64], encoder, green)
+  const ffn = node('encoder-ffn', '前馈网络 · FFN', 'rect', [320, 536, 216, 64], encoder, blue)
+  const norm2 = node('encoder-norm2', '相加与归一化 · Add & Norm', 'rect', [316, 660, 224, 64], encoder, green)
+  const residual = { text: 'Residual', routeMode: 'curved', stroke: violet.stroke } as const
+  return template('transformer-arch', 'Transformer 核心结构原理图', '科研学术',
+    '输入表示经过多头注意力与前馈网络，两条残差连接分别汇入归一化层。', [inputs, encoder], [
+      frame, link(embed, 'bottom', sum, 'left'), link(position, 'bottom', sum, 'top'),
+      link(sum, 'bottom', attention, 'top'), link(attention, 'bottom', norm1, 'top'),
+      link(norm1, 'bottom', ffn, 'top'), link(ffn, 'bottom', norm2, 'top'),
+      link(sum, 'right', norm1, 'right', residual), link(norm1, 'left', norm2, 'left', residual),
+      embed, position, sum, attention, norm1, ffn, norm2,
     ])
 }
 
 function algorithmFlow(): DiagramTemplate {
-  const [white, gray, decision] = swatches('minimal-ink')
-  const setup = group('sum-setup', '初始化')
-  const loop = group('sum-loop', '累加循环')
-  const result = group('sum-result', '结果输出')
-  const start = node('sum-start', '开始', 'ellipse', [288, 32, 144, 52], setup, white)
-  const init = node('sum-init', 'i ← 0，S ← 0', 'rect', [270, 140, 180, 60], setup, gray)
-  const test = node('sum-condition', 'i < n？', 'diamond', [270, 256, 180, 100], loop, decision)
-  const add = node('sum-add', 'S ← S + A[i]', 'rect', [546, 276, 168, 60], loop, gray)
-  const next = node('sum-next', 'i ← i + 1', 'rect', [546, 412, 168, 60], loop, gray)
-  const output = node('sum-output', '输出 S', 'rect', [36, 276, 144, 60], result, gray)
-  const end = node('sum-end', '结束', 'ellipse', [36, 416, 144, 52], result, white)
-
+  const [blue, slate, teal, amber] = swatches('academic-slate')
+  const setup = group('fit-setup', '参数准备')
+  const loop = group('fit-loop', '梯度迭代')
+  const result = group('fit-result', '输出与评估')
+  const start = node('fit-start', '开始', 'ellipse', [44, 68, 124, 64], setup, teal)
+  const input = node('fit-input', '输入样本与初值', 'parallelogram', [244, 68, 200, 64], setup, blue)
+  const step = node('fit-step', '计算梯度并更新参数', 'rect', [548, 68, 204, 64], loop, slate)
+  const decision = node('fit-decision', '误差达标？', 'diamond', [554, 234, 192, 112], loop, amber)
+  const output = node('fit-output', '输出最优参数', 'parallelogram', [244, 258, 200, 64], result, blue)
+  const report = node('fit-report', '评估报告', 'document', [260, 402, 136, 76], result, slate)
+  const end = node('fit-end', '结束', 'ellipse', [44, 408, 124, 64], result, teal)
   return template('algorithm-flow', '算法执行流程图', '算法流程',
-    '遍历长度为 n 的数组 A，累加各项并输出总和。', [setup, loop, result], [
-      link(start, 'bottom', init, 'top'), link(init, 'bottom', test, 'top'),
-      link(test, 'right', add, 'left'), link(add, 'bottom', next, 'top'),
-      link(next, 'left', test, 'bottom'), link(test, 'left', output, 'right'),
-      link(output, 'bottom', end, 'top'),
-      start, init, test, add, next, output, end,
-      caption('sum-yes', 'Yes', [466, 270, 64, 24], loop, gray),
-      caption('sum-no', 'No', [193, 270, 64, 24], result, gray),
+    '沿梯度更新参数，误差达标后输出最优参数与评估报告。', [setup, loop, result], [
+      link(start, 'right', input, 'left'), link(input, 'right', step, 'left'),
+      link(step, 'bottom', decision, 'top', { text: '迭代收敛' }),
+      link(decision, 'right', step, 'right', { text: 'No' }), link(decision, 'left', output, 'right', { text: 'Yes' }),
+      link(output, 'bottom', report, 'top'), link(report, 'left', end, 'right'),
+      start, input, step, decision, output, report, end,
     ])
 }
 
-function signalProcessing(): DiagramTemplate {
+function experimentPipeline(): DiagramTemplate {
   const [blue, red, green, violet] = swatches('nature-vivid')
-  const source = group('signal-inputs', '采样输入')
-  const processing = group('signal-processing', '信号预处理')
-  const stats = group('signal-statistics', '统计输出')
-  const sample = node('signal-sample', '采集电压序列', 'rect', [40, 120, 152, 64], source, blue)
-  const correct = node('signal-correct', '扣除基线', 'rect', [280, 120, 152, 64], processing, red)
-  const smooth = node('signal-smooth', '滑动平均', 'rect', [520, 120, 152, 64], processing, green)
-  const peak = node('signal-peak', '提取峰值', 'rect', [760, 120, 152, 64], stats, violet)
-  const frame: RectElement = {
-    ...base('signal-frame', '预处理分组框', [244, 48, 464, 168], processing.id, red.stroke, 'none'),
-    type: 'rect', cornerRadius: 12,
-  }
-  frame.style.strokeDash = 'dashed'
-  frame.style.strokeWidth = 1
+  const source = group('exp-input', '数据来源')
+  const processing = group('exp-process', '样本处理')
+  const evaluation = group('exp-eval', '评估与产出')
+  const dataset = node('exp-data', '原始数据集', 'cylinder', [40, 72, 160, 80], source, blue)
+  const clean = node('exp-clean', '清洗归一化', 'rect', [272, 72, 160, 80], processing, green)
+  const features = node('exp-features', '特征提取', 'rect', [504, 72, 160, 80], processing, green)
+  const model = node('exp-model', '模型对比评估', 'rect', [736, 72, 160, 80], evaluation, violet)
+  const report = node('exp-report', '实验报告', 'document', [968, 72, 160, 80], evaluation, red)
+  return template('experiment-pipeline', '实验数据处理与评估管线', '科研学术',
+    '按处理顺序展示样本清洗、特征提取和对比实验的报告产出。', [source, processing, evaluation], [
+      link(dataset, 'right', clean, 'left'), link(clean, 'right', features, 'left'),
+      link(features, 'right', model, 'left'), link(model, 'right', report, 'left'),
+      dataset, clean, features, model, report,
+    ])
+}
 
-  return template('experiment-pipeline', '实验数据处理原理图', '实验原理',
-    '从电压采样开始，经基线校正和滑动平均得到峰值。', [source, processing, stats], [
-      frame, link(sample, 'right', correct, 'left'), link(correct, 'right', smooth, 'left'),
-      link(smooth, 'right', peak, 'left'), sample, correct, smooth, peak,
-      caption('signal-frame-title', processing.name, [280, 64, 392, 28], processing, red),
+function orderStateMachine(): DiagramTemplate {
+  const [blue, slate, teal, amber] = swatches('academic-slate')
+  const active = group('pay-active', '支付处理')
+  const settled = group('pay-final', '结算结果')
+  const pill = { radius: 32 }
+  const pending = node('pay-pending', '待支付', 'rect', [64, 80, 160, 64], active, slate, pill)
+  const paying = node('pay-processing', '支付中', 'rect', [424, 156, 160, 64], active, blue, pill)
+  const paid = node('pay-done', '已完成', 'rect', [784, 80, 160, 64], settled, teal, pill)
+  const cancelled = node('pay-cancelled', '已取消', 'rect', [124, 380, 160, 64], settled, slate, pill)
+  const refund = node('pay-refunded', '已退款', 'rect', [724, 380, 160, 64], settled, amber, pill)
+  return template('order-state-machine', '订单支付状态流转图', '工程建模',
+    '标明支付成功、失败退回、超时关闭与退款各自触发的状态迁移。', [active, settled], [
+      link(pending, 'right', paying, 'left', { routeMode: 'curved', text: '发起支付' }),
+      link(paying, 'right', paid, 'left', { routeMode: 'curved', text: '回调成功' }),
+      link(pending, 'bottom', cancelled, 'top', { routeMode: 'curved', text: '超时关闭' }),
+      link(paid, 'bottom', refund, 'top', { routeMode: 'curved', text: '申请退款' }),
+      link(paying, 'top', pending, 'top', { routeMode: 'curved', text: '支付失败' }),
+      pending, paying, paid, cancelled, refund,
+    ])
+}
+
+function courseER(): DiagramTemplate {
+  const [blue, , teal, amber] = swatches('academic-slate')
+  const enrollment = group('er-enrollment', '学生选修')
+  const teaching = group('er-teaching', '课程授课')
+  const student = node('er-student', '学生', 'rect', [40, 84, 144, 64], enrollment, blue)
+  const enroll = node('er-enroll', '选修', 'diamond', [296, 64, 144, 104], enrollment, amber)
+  const course = node('er-course', '课程', 'rect', [552, 84, 144, 64], teaching, blue)
+  const teach = node('er-teach', '授课', 'diamond', [808, 64, 144, 104], teaching, amber)
+  const teacher = node('er-teacher', '教师', 'rect', [1064, 84, 144, 64], teaching, blue)
+  const grades = node('er-grades', '成绩归档库', 'cylinder', [286, 298, 164, 84], enrollment, teal)
+  const relation = { type: 'line', routeMode: 'straight' } as const
+  return template('course-er-diagram', '教务选课系统 E-R 关系图', '工程建模',
+    '学生与课程多对多选修，教师与课程一对多授课，选修成绩统一归档。', [enrollment, teaching], [
+      link(student, 'right', enroll, 'left', { ...relation, text: 'M:N' }),
+      link(enroll, 'right', course, 'left', relation), link(course, 'right', teach, 'left', relation),
+      link(teacher, 'left', teach, 'right', { ...relation, text: '1:N' }),
+      link(enroll, 'bottom', grades, 'top', { text: '成绩归档' }),
+      student, enroll, course, teach, teacher, grades,
     ])
 }
 
 export const DIAGRAM_TEMPLATES: DiagramTemplate[] = [
-  webArchitecture(), algorithmFlow(), signalProcessing(),
+  microservices(), transformer(), algorithmFlow(), experimentPipeline(), orderStateMachine(), courseER(),
 ]

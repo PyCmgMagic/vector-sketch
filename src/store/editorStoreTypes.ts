@@ -1,6 +1,7 @@
 import type {
   AlignDirection,
   AnchorPoint,
+  AnchorSide,
   CanvasElement,
   CanvasSettings,
   ContextMenuState,
@@ -39,6 +40,7 @@ export interface EditorStoreState {
 
   // 弹窗与面板折叠态
   leftPanelOpen: boolean;
+  leftPanelTab: 'layers' | 'library';
   rightPanelOpen: boolean;
   exportModalOpen: boolean;
   templateModalOpen: boolean;
@@ -61,6 +63,7 @@ export interface EditorStoreState {
   copySelection: () => void;
   pasteClipboard: () => void;
   duplicateSelection: () => void;
+  extendFromAnchor: (sourceId: string, side: AnchorSide) => string | null;
 
   // 变换、层级与成组 Actions
   moveSelection: (dx: number, dy: number, options?: { recordHistory?: boolean }) => void;
@@ -100,5 +103,6 @@ export interface EditorStoreState {
   pushToast: (type: ToastMessage['type'], message: string) => void;
   dismissToast: (id: string) => void;
   setPanelOpen: (side: 'left' | 'right', open: boolean) => void;
+  setLeftPanelTab: (tab: 'layers' | 'library') => void;
   setModalOpen: (modal: 'export' | 'template' | 'shortcut', open: boolean) => void;
 }

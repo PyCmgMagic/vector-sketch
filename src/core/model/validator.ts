@@ -1,3 +1,4 @@
+import { isConnectableShape } from '../connectors/anchors';
 import type {
   AnchorBinding, CanvasElement, CanvasSettings, DocumentSchema, ElementGroup,
   ElementStyle, Point, ShapeLabel,
@@ -67,6 +68,10 @@ function nullable<T>(read: Reader<T>): Reader<T | null> {
   return (v, p) => v === null ? null : read(v, p);
 }
 
+function optional<T>(read: Reader<T>): Reader<T | undefined> {
+  return (value, path) => value === undefined ? undefined : read(value, path);
+}
+
 function arrayOf<T>(read: Reader<T>): Reader<T[]> {
   return (value, path) => {
     if (!Array.isArray(value)) return invalid(path, '应为数组');
@@ -83,7 +88,8 @@ function arrayOf<T>(read: Reader<T>): Reader<T[]> {
   };
 }
 
-const elementType = choice('rect', 'ellipse', 'diamond', 'line', 'arrow', 'freehand', 'text');
+const elementType = choice('rect', 'ellipse', 'diamond', 'cylinder', 'parallelogram', 'document', 'frame',
+  'line', 'arrow', 'freehand', 'text');
 const fontFamily = choice('sans', 'serif', 'mono');
 const arrowHead = choice('none', 'arrow', 'dot');
 
@@ -94,17 +100,18 @@ function point(value: unknown, path: string): Point {
 
 function style(value: unknown, path: string): ElementStyle {
   const field = fields(value, path);
+  const shadow = field('shadow', optional(boolean));
   return {
     stroke: field('stroke', nonBlank),
     fill: field('fill', nonBlank),
     strokeWidth: field('strokeWidth', inRange(1, 16)),
     strokeDash: field('strokeDash', choice('solid', 'dashed', 'dotted')),
     opacity: field('opacity', inRange(0, 1)),
+    ...(shadow === undefined ? {} : { shadow }),
   };
 }
 
-function label(value: unknown, path: string): ShapeLabel | undefined {
-  if (value === undefined) return undefined;
+function label(value: unknown, path: string): ShapeLabel {
   const field = fields(value, path);
   return {
     text: field('text', string),
@@ -141,24 +148,37 @@ function element(value: unknown, path: string): CanvasElement {
   switch (type) {
     case 'rect':
     case 'ellipse':
-    case 'diamond': {
-      const shapeLabel = field('label', label);
+    case 'diamond':
+    case 'cylinder':
+    case 'document':
+    case 'frame':
+    case 'parallelogram': {
+      const shapeLabel = field('label', optional(label));
       const shape = shapeLabel === undefined ? base : { ...base, label: shapeLabel };
-      if (type === 'rect') return { ...shape, type, cornerRadius: field('cornerRadius', nonNegative) };
+      if (type === 'rect' || type === 'frame') {
+        return { ...shape, type, cornerRadius: field('cornerRadius', nonNegative) };
+      }
+      if (type === 'parallelogram') {
+        const skewRatio = field('skewRatio', optional(finite));
+        return { ...shape, type, ...(skewRatio === undefined ? {} : { skewRatio }) };
+      }
       return { ...shape, type };
     }
     case 'line':
-    case 'arrow':
+    case 'arrow': {
+      const connectorLabel = field('label', optional(label));
       return {
         ...base, type,
+        ...(connectorLabel === undefined ? {} : { label: connectorLabel }),
         startPoint: field('startPoint', point),
         endPoint: field('endPoint', point),
         startBinding: field('startBinding', nullable(binding)),
         endBinding: field('endBinding', nullable(binding)),
         startHead: field('startHead', arrowHead),
         endHead: field('endHead', arrowHead),
-        routeMode: field('routeMode', choice('straight', 'orthogonal')),
+        routeMode: field('routeMode', choice('straight', 'orthogonal', 'curved')),
       };
+    }
     case 'freehand': {
       const points = field('points', arrayOf(point));
       if (points.length === 0) return invalid(`${path}.points`, '画笔至少需要一个点');
@@ -206,7 +226,7 @@ function checkReferences(doc: DocumentSchema): void {
     const path = `文档.elements[${i}]`;
     if (ids.has(el.id)) invalid(`${path}.id`, '元素编号重复');
     ids.add(el.id);
-    if (el.type === 'rect' || el.type === 'ellipse' || el.type === 'diamond') shapes.add(el.id);
+    if (isConnectableShape(el)) shapes.add(el.id);
     if (el.groupId !== null && !Object.hasOwn(doc.groups, el.groupId)) {
       invalid(`${path}.groupId`, '引用的分组不存在');
     }
@@ -216,7 +236,7 @@ function checkReferences(doc: DocumentSchema): void {
     for (const key of ['startBinding', 'endBinding'] as const) {
       const anchor = el[key];
       if (anchor !== null && !shapes.has(anchor.elementId)) {
-        invalid(`文档.elements[${i}].${key}.elementId`, '绑定目标必须是文档中的矩形、椭圆或菱形');
+        invalid(`文档.elements[${i}].${key}.elementId`, '绑定目标必须是文档中存在的可连接图形');
       }
     }
   }
