@@ -7,6 +7,8 @@ import { fitShapeToText } from '../core/text/layout';
 import type { EditorStoreState } from '../store/editorStoreTypes';
 import { useEditorStore } from '../store/useEditorStore';
 import { canCopyStyle, canPasteStyle, copySelectedStyle, pasteSelectedStyle, useStyleClipboardStore } from '../store/useStyleClipboardStore';
+import { focusCanvasElement } from './canvasNavigation';
+import { canEditSelectedLabel, canExtendFlow, canNavigateFlow, editSelectedLabel, extendFlow, navigateFlow } from './flowCommands';
 
 export interface EditorCommandContext {
   onSearch?: () => void;
@@ -41,6 +43,14 @@ function canReorder(state: EditorStoreState, action: ZOrderAction) {
 }
 
 const always = () => true;
+const flowDirections = [
+  { side: 'top', title: '上', key: '↑' }, { side: 'right', title: '右', key: '→' },
+  { side: 'bottom', title: '下', key: '↓' }, { side: 'left', title: '左', key: '←' },
+] as const;
+
+function focusFlowResult(id: string | null) {
+  if (id) focusCanvasElement(id);
+}
 
 // UI entry points share descriptions and availability. Store actions remain the
 // authority for document invariants; execution always reads the current state.
@@ -51,6 +61,16 @@ export const editorCommands = [
     isEnabled: state => canCopyStyle(state), run: () => { copySelectedStyle(); } },
   { id: 'paste-style', label: '粘贴样式', keywords: ['格式', '外观', 'paste style'], shortcut: 'Ctrl/⌘+Alt+V',
     isEnabled: state => canPasteStyle(state, useStyleClipboardStore.getState().snapshot), run: () => { pasteSelectedStyle(); } },
+  ...flowDirections.map(({ side, title, key }) => ({
+    id: `extend-${side}` as const, label: `向${title}延伸节点`, keywords: ['流程图', '创建连接', `extend ${side}`], shortcut: `Ctrl/⌘+${key}`,
+    isEnabled: () => canExtendFlow(side), run: () => focusFlowResult(extendFlow(side)),
+  })),
+  ...flowDirections.map(({ side, title, key }) => ({
+    id: `navigate-${side}` as const, label: `选择${title}侧节点`, keywords: ['流程图', '导航', `navigate ${side}`], shortcut: `Alt+${key}`,
+    isEnabled: () => canNavigateFlow(side), run: () => focusFlowResult(navigateFlow(side)),
+  })),
+  { id: 'edit-label', label: '编辑文字或标签', keywords: ['标题', '文字', '标签', 'edit text label'], shortcut: 'Enter', opensSurface: true,
+    isEnabled: () => canEditSelectedLabel(), run: () => { editSelectedLabel(); } },
   { id: 'duplicate', label: '复刻', keywords: ['复制副本', 'duplicate'], shortcut: 'Ctrl/⌘+D',
     isEnabled: state => selected(state).some(element => element.visible), run: state => state.duplicateSelection() },
   { id: 'delete', label: '删除', keywords: ['移除', 'delete', 'remove'], shortcut: 'Delete',

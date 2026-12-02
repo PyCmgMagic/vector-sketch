@@ -21,7 +21,7 @@ afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals()
 describe('编辑命令', () => {
   it('中英文查询忽略大小写和多余空白，结果保持目录顺序', () => {
     expect(commands.queryEditorCommands('  COPY   STYLE ').map(command => command.id)).toEqual(['copy-style']);
-    expect(commands.queryEditorCommands('标签').map(command => command.id)).toEqual(['reset-label-position']);
+    expect(commands.queryEditorCommands('标签').map(command => command.id)).toEqual(['edit-label', 'reset-label-position']);
     expect(commands.queryEditorCommands('图层').map(command => command.id)).toEqual(['bring-front', 'bring-forward', 'send-backward', 'send-back']);
     expect(commands.queryEditorCommands('')).toHaveLength(commands.editorCommands.length);
     expect(new Set(commands.editorCommands.map(command => command.id)).size).toBe(commands.editorCommands.length);

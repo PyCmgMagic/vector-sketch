@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import type { ToolType } from '../core/model/types';
+import type { AnchorSide, ToolType } from '../core/model/types';
 import { screenToWorld } from '../core/geometry/bounds';
 import { captureFragment, FRAGMENT_MIME, readClipboardContent, serializeFragment } from '../core/fragments/vectorFragment';
-import { executeEditorCommand } from '../commands/editorCommands';
+import { canExecuteEditorCommand, executeEditorCommand } from '../commands/editorCommands';
 import { insertImageFiles, transferredFiles } from '../components/Canvas/imageImport';
 import { useEditorStore } from '../store/useEditorStore';
 import { useCommandPaletteStore } from '../store/useCommandPaletteStore';
@@ -23,6 +23,7 @@ const arrows = new Map([
   ['ArrowUp', [0, -1]], ['ArrowDown', [0, 1]],
   ['ArrowLeft', [-1, 0]], ['ArrowRight', [1, 0]],
 ]);
+const arrowSides: Record<string, AnchorSide> = { ArrowUp: 'top', ArrowRight: 'right', ArrowDown: 'bottom', ArrowLeft: 'left' };
 
 function isEditing(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
@@ -189,6 +190,12 @@ export function useKeyboardShortcuts({
           return;
         }
       }
+      const flowSide = arrowSides[key];
+      if (flowSide && !event.shiftKey && !modal && !state.contextMenu && (command !== event.altKey)) {
+        event.preventDefault();
+        if (!event.repeat) executeEditorCommand(`${command ? 'extend' : 'navigate'}-${flowSide}`);
+        return;
+      }
       if (event.altKey) return;
       if (!command && key === '?' && (!modal || modal === 'shortcut')) {
         event.preventDefault();
@@ -196,6 +203,16 @@ export function useKeyboardShortcuts({
         return;
       }
       if (modal || state.contextMenu) return;
+
+      if (!command && !event.shiftKey && key === 'Enter') {
+        // Enter on an actual control must keep its native activation behavior.
+        if (document.activeElement?.closest('button, a[href], [role="button"]')) return;
+        if (canExecuteEditorCommand('edit-label')) {
+          event.preventDefault();
+          if (!event.repeat) executeEditorCommand('edit-label');
+        }
+        return;
+      }
 
       if (command) {
         const letter = key.toLowerCase();

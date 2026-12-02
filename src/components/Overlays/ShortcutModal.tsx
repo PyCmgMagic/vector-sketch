@@ -167,6 +167,8 @@ export function ShortcutModal() {
           ['取消绘制或清空选区，切回选择工具', ['Esc']],
         ]} />
         <ShortcutGroup title="变换与对齐" icon={<Maximize size={16} />} rows={[
+          ['延伸相连节点', [mod, '方向键']], ['沿方向选择节点', ['Alt', '方向键']],
+          ['编辑选中文字或标签', ['Enter']],
           ['移动 1 px', ['↑ ↓ ← →']], ['移动 10 px', ['Shift', '方向键']],
           ['等比缩放或按 15° / 45° 吸附', ['Shift']],
           ['从中心绘制或临时关闭吸附', ['Alt']],
