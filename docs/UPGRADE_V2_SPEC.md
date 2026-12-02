@@ -69,7 +69,7 @@ export type ConnectableShapeElement =
 - `leftPanelTab: 'layers' | 'library';`（默认 `'layers'`）
 - `setLeftPanelTab: (tab: 'layers' | 'library') => void;`
 - `extendFromAnchor: (sourceId: string, side: AnchorSide) => string | null;`
-  - 精确行为：根据 `sourceId`（必须是未锁定的可连接图形）沿 `side` 方向偏移 `140px`（若目标位置与现有元素中心距离 `< 32px` 则向垂直方向错开 `48px`），克隆源图形同类型与同样式创建新节点（坐标规整取整），同时创建一条 `orthogonal` 箭头从 `sourceId[side]` 绑定到 `newId[oppositeSide]`；将两者原子写入历史栈，选中新节点并返回 `newId`。
+  - 单选未锁定的可连接图形，点击四侧的 `+` 即可复制节点并生成绑定两端的正交箭头。新节点沿按钮指向的画布方向放置，两节点的外接框边缘相隔 40 个画布单位。目标位置被其他节点占用时，沿垂直于延伸方向的轴错开。新节点保留源图形的尺寸、旋转和样式，创建节点和箭头可一起撤销。
 
 ---
 

@@ -1,4 +1,5 @@
 import type { Bounds, CanvasElement, Point, ViewportState } from '../model/types';
+import { rotatedShapeBounds } from './shapes';
 import { computeConnectorBounds, computeConnectorPathPoints } from '../connectors/router';
 
 export function roundCoord(value: number): number {
@@ -52,17 +53,7 @@ export function getElementAABB(el: CanvasElement): Bounds {
     return ends;
   }
 
-  if (el.rotation === 0) return { x, y, width, height };
-  const center = getElementCenter(el);
-  const corners = [
-    { x, y }, { x: x + width, y },
-    { x, y: y + height }, { x: x + width, y: y + height },
-  ].map(corner => rotatePoint(corner, center, el.rotation));
-  const xs = corners.map(corner => corner.x);
-  const ys = corners.map(corner => corner.y);
-  const left = Math.min(...xs);
-  const top = Math.min(...ys);
-  return { x: left, y: top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+  return rotatedShapeBounds(el);
 }
 
 export function getUnionBounds(elements: CanvasElement[]): Bounds | null {

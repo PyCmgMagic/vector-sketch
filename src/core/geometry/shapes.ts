@@ -1,5 +1,15 @@
 import type { Bounds } from '../model/types';
 
+export function rotatedShapeBounds({ x, y, width, height, rotation }: Bounds & { rotation: number }): Bounds {
+  if (rotation % 180 === 0) return { x, y, width, height };
+  const radians = rotation * Math.PI / 180;
+  const cos = rotation % 90 === 0 ? 0 : Math.abs(Math.cos(radians));
+  const sin = rotation % 90 === 0 ? 1 : Math.abs(Math.sin(radians));
+  const w = cos * width + sin * height;
+  const h = sin * width + cos * height;
+  return { x: x + (width - w) / 2, y: y + (height - h) / 2, width: w, height: h };
+}
+
 export function cylinderCapRadius(height: number): number {
   return Math.min(14, height * 0.18);
 }

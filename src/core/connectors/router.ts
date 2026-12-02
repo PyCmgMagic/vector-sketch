@@ -7,7 +7,9 @@ import type {
   Point,
   RouteMode,
 } from '../model/types';
+import { rotatedShapeBounds } from '../geometry/shapes';
 import { getAnchorNormal, getAnchorWorldPoint, isConnectableShape } from './anchors';
+import { avoidObstacles, obstacleBox, type Obstacle } from './obstacleRouting';
 
 const STUB = 24;
 
@@ -47,6 +49,12 @@ function route(mode: RouteMode, start: Endpoint, end: Endpoint): Point[] {
     return [start.point, control(start.point, start.normal ?? direction),
       control(end.point, end.normal ?? { x: -direction.x, y: -direction.y }), end.point];
   }
+  const dx = end.point.x - start.point.x, dy = end.point.y - start.point.y;
+  const follows = (port: Endpoint, direction: number) => {
+    const x = port.stub.x - port.point.x, y = port.stub.y - port.point.y;
+    return x * dy === y * dx && direction * (x * dx + y * dy) >= 0;
+  };
+  if ((dx || dy) && (!dx || !dy) && follows(start, 1) && follows(end, -1)) return [start.point, end.point];
   const a = start.stub;
   const b = end.stub;
   if (samePoint(start.point, end.point) && samePoint(a, b)) return [start.point];
@@ -101,19 +109,45 @@ function route(mode: RouteMode, start: Endpoint, end: Endpoint): Point[] {
 
 type ElementLookup = CanvasElement[] | ReadonlyMap<string, CanvasElement>;
 
+interface Scene {
+  shapes: Map<string, ConnectableShapeElement>;
+  obstacles: Obstacle[];
+}
+
+const scenes = new WeakMap<ElementLookup, Scene>();
+
+function routingScene(elements: ElementLookup): Scene {
+  const cached = scenes.get(elements);
+  if (cached) return cached;
+  const shapes = new Map<string, ConnectableShapeElement>();
+  const obstacles: Obstacle[] = [];
+  for (const el of elements.values()) {
+    if (!isConnectableShape(el)) continue;
+    shapes.set(el.id, el);
+    // Frames enclose other nodes; their edges are intentionally traversable.
+    if (el.visible && el.type !== 'frame') {
+      obstacles.push(obstacleBox(el.id, rotatedShapeBounds(el), 10 + el.style.strokeWidth / 2));
+    }
+  }
+  const scene = { shapes, obstacles };
+  scenes.set(elements, scene);
+  return scene;
+}
+
+function routedPoints(connector: ConnectorElement, start: Endpoint, end: Endpoint, scene: Scene) {
+  const preferred = route(connector.routeMode, start, end);
+  return connector.routeMode === 'orthogonal'
+    ? avoidObstacles(preferred, start, end, scene.obstacles, connector.startBinding?.elementId, connector.endBinding?.elementId)
+    : preferred;
+}
+
 // For a cubic the two interior points are its Bézier controls.
 export function computeConnectorPathPoints(connector: ConnectorElement, elements: ElementLookup): Point[] {
-  function target(binding: AnchorBinding | null): ConnectableShapeElement | undefined {
-    if (!binding) return undefined;
-    const el = Array.isArray(elements)
-      ? elements.find(element => element.id === binding.elementId) : elements.get(binding.elementId);
-    return el && isConnectableShape(el) ? el : undefined;
-  }
-  return route(
-    connector.routeMode,
-    endpoint(connector.startPoint, connector.startBinding, target(connector.startBinding)),
-    endpoint(connector.endPoint, connector.endBinding, target(connector.endBinding)),
-  );
+  const scene = routingScene(elements);
+  const { startBinding, endBinding } = connector;
+  const start = endpoint(connector.startPoint, startBinding, startBinding ? scene.shapes.get(startBinding.elementId) : undefined);
+  const end = endpoint(connector.endPoint, endBinding, endBinding ? scene.shapes.get(endBinding.elementId) : undefined);
+  return routedPoints(connector, start, end, scene);
 }
 
 function cubicPoint([p0, p1, p2, p3]: Point[], t: number): Point {
@@ -198,11 +232,16 @@ export function computeConnectorBounds(points: Point[], mode?: RouteMode): Bound
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-export function syncBoundConnectors(elements: CanvasElement[], changedIds?: Set<string>): CanvasElement[] {
-  const shapes = new Map<string, ConnectableShapeElement>();
-  for (const element of elements) {
-    if (isConnectableShape(element)) shapes.set(element.id, element);
-  }
+export function syncBoundConnectors(elements: CanvasElement[], changedIds?: Set<string>, previousElements?: CanvasElement[]): CanvasElement[] {
+  const scene = routingScene(elements);
+  const { shapes } = scene;
+  const currentIds = new Set(elements.map(el => el.id));
+  const removed = changedIds && [...changedIds].some(id => !currentIds.has(id));
+  const affectsRouting = !changedIds || [...changedIds].some(id => {
+    const shape = shapes.get(id);
+    return shape && shape.type !== 'frame';
+  }) || (removed && (!previousElements || previousElements.some(el =>
+    changedIds.has(el.id) && isConnectableShape(el) && el.type !== 'frame')));
   let changed = false;
   const synced = elements.map(element => {
     if (element.type !== 'line' && element.type !== 'arrow') return element;
@@ -210,7 +249,7 @@ export function syncBoundConnectors(elements: CanvasElement[], changedIds?: Set<
     const startShape = startBinding ? shapes.get(startBinding.elementId) : undefined;
     const endShape = endBinding ? shapes.get(endBinding.elementId) : undefined;
     const detached = (startBinding && !startShape) || (endBinding && !endShape);
-    if (!detached && !changedIds?.has(element.id)) {
+    if (!detached && !changedIds?.has(element.id) && !(element.routeMode === 'orthogonal' && affectsRouting)) {
       if (!startBinding && !endBinding && element.routeMode !== 'curved') return element;
       if (changedIds && !(startShape && changedIds.has(startShape.id)) && !(endShape && changedIds.has(endShape.id))) {
         return element;
@@ -219,7 +258,7 @@ export function syncBoundConnectors(elements: CanvasElement[], changedIds?: Set<
 
     const start = endpoint(element.startPoint, startShape ? startBinding : null, startShape);
     const end = endpoint(element.endPoint, endShape ? endBinding : null, endShape);
-    const bounds = computeConnectorBounds(route(element.routeMode, start, end), element.routeMode);
+    const bounds = computeConnectorBounds(routedPoints(element, start, end, scene), element.routeMode);
     if (!detached && samePoint(element.startPoint, start.point) && samePoint(element.endPoint, end.point)
         && element.x === bounds.x && element.y === bounds.y
         && element.width === bounds.width && element.height === bounds.height) return element;

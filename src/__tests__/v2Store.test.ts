@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getAnchorWorldPoint, isConnectableShape } from '../core/connectors/anchors';
+import { getElementAABB } from '../core/geometry/bounds';
 import { createDefaultDocument, createDefaultStyle, createElement } from '../core/model/factory';
 import type { AnchorSide, ConnectableShapeElement } from '../core/model/types';
 import { validateDocument } from '../core/model/validator';
@@ -15,7 +16,7 @@ describe('锚点延伸', () => {
   const shapes: ConnectableShapeElement['type'][] = [
     'rect', 'ellipse', 'diamond', 'cylinder', 'parallelogram', 'document', 'frame',
   ];
-  it.each(shapes)('%s 延伸后复制样式、规整坐标、绑定箭头并支持一次撤销与重做', type => {
+  it.each(shapes)('%s 旋转后按世界方向延伸，复制样式、绑定箭头并支持一次撤销与重做', type => {
     const source = createElement(type, {
       id: 'source', x: 10.4, y: -2.8, width: 72, height: 40, rotation: 90,
       label: { text: '节点', color: '#253455', fontSize: 14, fontFamily: 'sans' },
@@ -28,12 +29,14 @@ describe('锚点延伸', () => {
     const { elements } = state().document;
     const node = elements.find(el => el.id === id);
     if (!node || !isConnectableShape(node)) throw new Error('缺少延伸节点');
-    expect(node).toMatchObject({ ...source, x: 150, y: -3, id });
+    expect(node).toMatchObject({ ...source, x: expect.any(Number), id });
+    const sourceBox = getElementAABB(source);
+    expect(getElementAABB(node).x - (sourceBox.x + sourceBox.width)).toBeCloseTo(40);
     expect(node.style).not.toBe(source.style);
     expect(node.label).not.toBe(source.label);
     expect(elements.find(el => el.type === 'arrow')).toMatchObject({
-      startBinding: { elementId: 'source', side: 'right' }, startPoint: getAnchorWorldPoint(source, 'right'),
-      endBinding: { elementId: id, side: 'left' }, endPoint: getAnchorWorldPoint(node, 'left'),
+      startBinding: { elementId: 'source', side: 'top' }, startPoint: getAnchorWorldPoint(source, 'top'),
+      endBinding: { elementId: id, side: 'bottom' }, endPoint: getAnchorWorldPoint(node, 'bottom'),
       routeMode: 'orthogonal', endHead: 'arrow',
     });
     expect(state().selectedIds).toEqual([id]);
@@ -46,20 +49,28 @@ describe('锚点延伸', () => {
   });
 
   const placements: [AnchorSide, AnchorSide, number, number][] = [
-    ['left', 'right', -140, 0], ['right', 'left', 140, 0],
-    ['top', 'bottom', 0, -140], ['bottom', 'top', 0, 140],
+    ['left', 'right', -340, 0], ['right', 'left', 340, 0],
+    ['top', 'bottom', 0, -120], ['bottom', 'top', 0, 120],
   ];
-  it.each(placements)('向 %s 延伸，中心距 32px 时保持位置，再次延伸沿垂线移动 48px', (side, opposite, x, y) => {
-    state().addElement(createElement('rect', { id: 'origin', x: 0, y: 0, width: 20, height: 20 }));
-    state().addElement(createElement('text', { x: x + 32, y, width: 20, height: 20 }));
+  it.each(placements)('向 %s 延伸，宽节点按边界留 40 单位，再次延伸避开前一个节点', (side, opposite, x, y) => {
+    state().addElement(createElement('rect', { id: 'origin', x: 0, y: 0, width: 300, height: 80 }));
     const first = state().extendFromAnchor('origin', side);
     expect(state().document.elements.find(el => el.id === first)).toMatchObject({ x, y });
     const next = state().extendFromAnchor('origin', side);
     expect(state().document.elements.find(el => el.id === next)).toMatchObject({
-      x: x + (x === 0 ? 96 : 0), y: y + (y === 0 ? 48 : 0),
+      x: x + (x === 0 ? 340 : 0), y: y + (y === 0 ? 120 : 0),
     });
     const arrows = state().document.elements.filter(el => el.type === 'arrow');
     expect(arrows.at(-1)).toMatchObject({ endBinding: { elementId: next, side: opposite } });
+  });
+
+  it('在容器中排版时忽略外框和隐藏节点，避开部分相交的可见节点', () => {
+    state().addElement(createElement('frame', { x: -300, y: -200, width: 900, height: 600 }));
+    state().addElement(createElement('rect', { id: 'origin', x: 0, y: 0, width: 100, height: 50 }));
+    state().addElement(createElement('rect', { x: 140, y: -100, width: 100, height: 100, visible: false }));
+    state().addElement(createElement('text', { x: 230, y: 30, width: 120, height: 80 }));
+    const id = state().extendFromAnchor('origin', 'right');
+    expect(state().document.elements.find(el => el.id === id)).toMatchObject({ x: 140, y: -60 });
   });
 
   it('无效源、连线、文字与锁定图形都保留文档、选区和历史', () => {

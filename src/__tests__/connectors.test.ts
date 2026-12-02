@@ -161,16 +161,15 @@ describe('connector paths', () => {
     expectOrthogonal(points);
   });
 
-  it('keeps full stubs when facing anchors are closer than two stub lengths', () => {
-    const nearTarget = { ...target, x: 98, y: node.y };
+  it.each([8, 40])('connects facing aligned ports directly across a %i-unit gap', gap => {
+    const right = node.x + node.width;
+    const nearTarget = { ...target, x: right + gap, y: node.y };
     const points = computeConnectorPathPoints({
       ...edge, routeMode: 'orthogonal',
       startBinding: { elementId: node.id, side: 'right' },
       endBinding: { elementId: nearTarget.id, side: 'left' },
     }, [node, nearTarget]);
-    expectOrthogonal(points);
-    expectStub({ x: 90, y: 40 }, points[1], normals.right);
-    expectStub({ x: 98, y: 40 }, points[points.length - 2], normals.left);
+    expect(points).toEqual([{ x: right, y: 40 }, { x: right + gap, y: 40 }]);
   });
 
   it('joins two aligned top stubs exactly 24 units above the anchors', () => {
@@ -234,7 +233,8 @@ describe('bound connector synchronization', () => {
   });
 
   it('leaves unrelated connectors untouched during an incremental update', () => {
-    expect(syncBoundConnectors([attached, node, target], new Set(['other']))).toEqual([attached, node, target]);
+    const previous = [attached, node, target, { ...edge, id: 'other' }];
+    expect(syncBoundConnectors([attached, node, target], new Set(['other']), previous)).toEqual([attached, node, target]);
   });
 
   it('detaches only the deleted endpoint and keeps its last world coordinates', () => {
@@ -249,5 +249,88 @@ describe('bound connector synchronization', () => {
       startBinding: null, startPoint: { x: 50, y: 20 },
       endBinding: null, endPoint: { x: 290, y: 160 },
     });
+  });
+});
+
+describe('orthogonal obstacle routing', () => {
+  const horizontal: ConnectorElement = {
+    ...edge, routeMode: 'orthogonal', startPoint: { x: 0, y: 80 }, endPoint: { x: 320, y: 80 },
+  };
+  const blocker = { ...node, id: 'block', x: 120, y: 50, width: 64, height: 60 };
+  function avoids(points: Point[], box: { left: number; top: number; right: number; bottom: number }) {
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i];
+      expect(a.x === b.x
+        ? a.x <= box.left || a.x >= box.right || Math.max(a.y, b.y) <= box.top || Math.min(a.y, b.y) >= box.bottom
+        : a.y <= box.top || a.y >= box.bottom || Math.max(a.x, b.x) <= box.left || Math.min(a.x, b.x) >= box.right
+      ).toBe(true);
+    }
+  }
+
+  it('finds a clear axis-aligned channel in either direction, with an array or map lookup', () => {
+    const lower = { ...blocker, id: 'lower', x: 52, y: 20, height: 60 };
+    const upper = { ...blocker, id: 'upper', x: 190, y: 80, height: 60 };
+    const obstacles = [blocker, lower, upper];
+    const lookup = new Map(obstacles.map(el => [el.id, el]));
+    for (const [startPoint, endPoint] of [[horizontal.startPoint, horizontal.endPoint], [horizontal.endPoint, horizontal.startPoint]]) {
+      const arrow = { ...horizontal, startPoint, endPoint };
+      const path = computeConnectorPathPoints(arrow, lookup);
+      expect(path).toEqual(computeConnectorPathPoints(arrow, obstacles));
+      expect(path[0]).toEqual(startPoint);
+      expect(path.at(-1)).toEqual(endPoint);
+      expectOrthogonal(path);
+      for (const el of obstacles) avoids(path, { left: el.x, top: el.y, right: el.x + el.width, bottom: el.y + el.height });
+    }
+  });
+
+  it('clears the rotated envelope and preserves the path through a container or hidden block', () => {
+    const rotated = { ...blocker, x: 104, y: 0, width: 100, height: 16, rotation: 90 };
+    const vertical = { ...horizontal, startPoint: { x: 200, y: 45 }, endPoint: { x: 0, y: 45 } };
+    const routed = computeConnectorPathPoints(vertical, [rotated]);
+    avoids(routed, { left: 146, right: 162, top: -42, bottom: 58 });
+    const frame = { ...blocker, type: 'frame' as const, x: -30, y: -30, width: 420, height: 240 };
+    expect(computeConnectorPathPoints(horizontal, [frame, { ...blocker, visible: false }]))
+      .toEqual([horizontal.startPoint, horizontal.endPoint]);
+  });
+
+  it('rejoins the original row or column immediately after a single obstacle', () => {
+    const margin = 10 + blocker.style.strokeWidth / 2;
+    const path = computeConnectorPathPoints(horizontal, [blocker]);
+    expect(path.map(p => p.x)).toEqual([0, 120 - margin, 120 - margin, 184 + margin, 184 + margin, 320]);
+    const vertical = { ...horizontal, startPoint: { x: 152, y: 170 }, endPoint: { x: 152, y: 0 } };
+    const verticalPath = computeConnectorPathPoints(vertical, [blocker]);
+    expect(verticalPath.map(p => p.y)).toEqual([170, 110 + margin, 110 + margin, 50 - margin, 50 - margin, 0]);
+  });
+
+  it('turns through the real gap when clearance overlaps a bound port', () => {
+    const source = { ...node, x: 0, y: 60, width: 100 };
+    const near = { ...blocker, x: 104 };
+    const arrow = { ...horizontal, startPoint: { x: 100, y: 80 }, startBinding: { elementId: source.id, side: 'right' as const } };
+    const path = computeConnectorPathPoints(arrow, [source, near]);
+    expectOrthogonal(path);
+    expect(path[0]).toEqual(arrow.startPoint);
+    expect(path[1].x).toBeGreaterThan(100);
+    expect(path[1].x).toBeLessThanOrEqual(104);
+    avoids(path, { left: 104, right: 168, top: 50, bottom: 110 });
+    avoids(path, { left: 0, right: 100, top: 60, bottom: 100 });
+  });
+
+  it('keeps the same side of a symmetric obstacle after a subpixel drag rounds off', () => {
+    const routeAt = (y: number) => computeConnectorBounds(computeConnectorPathPoints(horizontal, [{ ...blocker, y }]));
+    expect(routeAt(50).y < 80).toBe(routeAt(50.0000015).y < 80);
+    expect(routeAt(50).y < 80).toBe(routeAt(49.9999985).y < 80);
+  });
+
+  it('updates cached bounds when a third node enters, moves out of, or is deleted from the route', () => {
+    const clear = [horizontal, { ...blocker, y: 200 }];
+    const withObstacle = syncBoundConnectors([horizontal, blocker], new Set([blocker.id]), clear);
+    const routed = computeConnectorPathPoints(horizontal, withObstacle);
+    expect(withObstacle[0]).toMatchObject(computeConnectorBounds(routed));
+    expect((withObstacle[0] as ConnectorElement).height).toBeGreaterThan(0);
+    for (const clearScene of [[withObstacle[0]], [withObstacle[0], { ...blocker, y: 200 }]]) {
+      expect(syncBoundConnectors(clearScene, new Set([blocker.id]))[0]).toMatchObject({
+        x: 0, y: 80, width: 320, height: 0,
+      });
+    }
   });
 });

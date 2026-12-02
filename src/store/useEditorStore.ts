@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { isConnectableShape } from '../core/connectors/anchors';
+import { getExtensionPlacement } from '../core/connectors/extend';
 import { syncBoundConnectors } from '../core/connectors/router';
-import { getElementCenter, getUnionBounds, roundCoord, screenToWorld } from '../core/geometry/bounds';
+import { getElementCenter, getUnionBounds, screenToWorld } from '../core/geometry/bounds';
 import {
   beginHistoryTransaction, cancelHistoryTransaction, commitHistoryTransaction,
   createHistoryState, pushHistory, redoHistory, undoHistory,
@@ -18,10 +19,6 @@ import type { EditorStoreState } from './editorStoreTypes';
 const defaultName = '未命名示意图';
 const initialViewport = (): ViewportState => ({ panX: 0, panY: 0, zoom: 1 });
 const clampZoom = (zoom: number) => Math.min(5, Math.max(0.1, zoom));
-const extensionDirections = {
-  top: { dx: 0, dy: -140, opposite: 'bottom' }, bottom: { dx: 0, dy: 140, opposite: 'top' },
-  left: { dx: -140, dy: 0, opposite: 'right' }, right: { dx: 140, dy: 0, opposite: 'left' },
-} as const;
 
 type DocumentSettings = Pick<DocumentSchema, 'name' | 'canvas'>;
 
@@ -33,6 +30,12 @@ function selectedElements({ selectedIds, document }: EditorStoreState) {
 function validIds(ids: string[], elements: CanvasElement[]) {
   const existing = new Set(elements.map(el => el.id));
   return [...new Set(ids)].filter(id => existing.has(id));
+}
+
+// Older files and autosaves may still have bounds from the previous routing algorithm.
+function syncLoadedDocument(doc: DocumentSchema): DocumentSchema {
+  const elements = syncBoundConnectors(doc.elements, new Set(doc.elements.map(el => el.id)));
+  return elements === doc.elements ? doc : { ...doc, elements };
 }
 
 // A deletion or regroup can leave one member behind in the original group.
@@ -83,7 +86,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     set({
       document: {
         ...document, groups, updatedAt: new Date().toISOString(),
-        elements: options.changedIds ? syncBoundConnectors(elements, options.changedIds) : elements,
+        elements: options.changedIds ? syncBoundConnectors(elements, options.changedIds, document.elements) : elements,
       },
       history: history.pendingSnapshot === null && options.recordHistory !== false
         ? pushHistory(history, document) : history,
@@ -153,7 +156,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
   }
 
   return {
-    document: restoreDraftForTab(() => createDefaultDocument(defaultName)),
+    document: syncLoadedDocument(restoreDraftForTab(() => createDefaultDocument(defaultName))),
     history: createHistoryState(), selectedIds: [], activeTool: 'select', viewport: initialViewport(),
     editingElementId: null, clipboard: null, activeGuides: [], hoveredAnchor: null,
     contextMenu: null, toasts: [], draftSaveStatus: null, leftPanelOpen: true, leftPanelTab: 'layers', rightPanelOpen: true,
@@ -166,17 +169,13 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         get().pushToast('error', result.error);
         return;
       }
-      const { elements } = result.data;
       let history: HistoryState | undefined;
       if (!options?.silent) {
         const previous = get();
         history = pushHistory(commitHistoryTransaction(previous.history, previous.document), previous.document);
         rememberSettings(history.past.at(-1), previous.document);
       }
-      openDocument({
-        ...result.data,
-        elements: syncBoundConnectors(elements, new Set(elements.map(el => el.id))),
-      }, history);
+      openDocument(syncLoadedDocument(result.data), history);
       if (!options?.silent) get().pushToast('success', `已打开「${doc.name}」`);
     },
     renameDocument(name) {
@@ -237,27 +236,16 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       const source = elements.find(el => el.id === sourceId);
       if (!source || source.locked || !isConnectableShape(source)) return null;
 
-      const { dx, dy, opposite } = extensionDirections[side];
+      const { x, y, startSide, endSide } = getExtensionPlacement(source, side, elements);
       const node = {
-        ...structuredClone(source), id: createId(source.type), groupId: null, visible: true,
-        x: roundCoord(source.x + dx), y: roundCoord(source.y + dy),
-        width: roundCoord(source.width), height: roundCoord(source.height), rotation: roundCoord(source.rotation),
+        ...structuredClone(source), id: createId(source.type), groupId: null, visible: true, x, y,
       };
-      const centers = elements.map(getElementCenter);
-      const crossAxis = dx === 0 ? 'x' : 'y';
-      for (;;) {
-        const center = getElementCenter(node);
-        if (!centers.some(p => Math.hypot(center.x - p.x, center.y - p.y) < 32)) break;
-        const next = node[crossAxis] + 48;
-        if (next === node[crossAxis]) return null;
-        node[crossAxis] = next;
-      }
       const arrow = createElement('arrow', {
         x: source.x, y: source.y, routeMode: 'orthogonal',
-        startBinding: { elementId: sourceId, side }, endBinding: { elementId: node.id, side: opposite },
+        startBinding: { elementId: sourceId, side: startSide }, endBinding: { elementId: node.id, side: endSide },
       });
       edit({ elements: [...elements, arrow, node] }, {
-        changedIds: new Set([arrow.id]), selection: [node.id], editingElementId: null, finishPendingTransaction: true,
+        changedIds: new Set([arrow.id, node.id]), selection: [node.id], editingElementId: null, finishPendingTransaction: true,
       });
       return node.id;
     },
