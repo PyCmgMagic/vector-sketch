@@ -1,12 +1,15 @@
 import { AlignCenter, AlignLeft, AlignRight, Bold } from 'lucide-react';
 import { isConnectableShape } from '../../core/connectors/anchors';
 import { getElementCenter, rotatePoint } from '../../core/geometry/bounds';
+import { resizeImageDimension } from '../../core/geometry/imageAspect';
 import { scaleFreehandPoints } from '../../core/geometry/transform';
+import { DEFAULT_CONNECTOR_LABEL_WIDTH, fitShapeToText, labelPadding } from '../../core/text/layout';
 import type {
   ArrowHead, Bounds, CanvasElement, ConnectableShapeElement, ConnectorElement, FontFamilyKey, Point, RouteMode, ShapeLabel,
 } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
 import { button, ColorField, control, NumberField, row, Section, SelectField, useFieldTransaction } from './Fields';
+import { ImageProperties } from './ImageProperties';
 
 type LabeledElement = ConnectableShapeElement | ConnectorElement;
 
@@ -45,6 +48,7 @@ function transformConnector(el: ConnectorElement, field: Dimension, value: numbe
 function transformElement(el: CanvasElement, field: Dimension, value: number): CanvasElement {
   if (el[field] === value) return el;
   if (el.type === 'line' || el.type === 'arrow') return transformConnector(el, field, value);
+  if (el.type === 'image' && (field === 'width' || field === 'height')) return resizeImageDimension(el, field, value);
   if (el.type === 'freehand' && (field === 'width' || field === 'height')) {
     const resized = { ...el, [field]: value };
     resized.points = scaleFreehandPoints(el.points, el.width, el.height, resized.width, resized.height);
@@ -110,6 +114,12 @@ function LabelFields({ element }: { element: LabeledElement }) {
         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur();
       }} />
     <FontFields style={label} onChange={updateLabel} />
+    {connector ? <NumberField label="标签最大宽度" value={label.maxWidth ?? DEFAULT_CONNECTOR_LABEL_WIDTH} min={1}
+      onCommit={maxWidth => updateLabel({ maxWidth })} /> : element.type !== 'frame' && <div className="grid grid-cols-2 gap-2">
+      <NumberField label="内边距" value={labelPadding(label)} min={0} onCommit={padding => updateLabel({ padding })} />
+      <button type="button" className={button} disabled={!label.text.trim()}
+        onClick={() => update([element.id], el => isConnectableShape(el) ? fitShapeToText(el) : el)}>适应文字</button>
+    </div>}
   </Section>;
 }
 
@@ -117,6 +127,7 @@ export function TypeFields({ element }: { element: CanvasElement }) {
   const update = useEditorStore(s => s.updateElements);
   const ids = [element.id];
   if (isConnectableShape(element)) return <LabelFields element={element} />;
+  if (element.type === 'image') return <ImageProperties element={element} />;
   if (element.type === 'text') {
     return <Section title="文字排版">
       <FontFields style={element} onChange={patch => update(ids, el => el.type === 'text' ? { ...el, ...patch } : el)} />

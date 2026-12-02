@@ -49,9 +49,7 @@ export function deserializeDocument(jsonText: string): ValidationResult<Document
   } catch {
     return { ok: false, error: 'JSON 格式错误，请检查文件是否完整。' }
   }
-  const result = validateDocument(data)
-  // Keep extension fields from imported V1 files when they are saved again.
-  return result.ok ? { ok: true, data: data as DocumentSchema } : result
+  return validateDocument(data)
 }
 
 export function saveDraftToStorage(doc: DocumentSchema): DraftSaveStatus {

@@ -8,6 +8,7 @@ import type {
   ElementGroup,
   ElementStyle,
   ElementType,
+  ImageElement,
   Point,
   TextElement,
 } from './types';
@@ -118,7 +119,12 @@ export function createElement(
       const src = 'src' in partial ? partial.src : undefined;
       const error = imageSourceError(src);
       if (error || !src) throw new Error(error ?? '图片缺少数据');
-      return { ...base, type, src };
+      const options: Partial<Omit<ImageElement, 'type'>> = partial;
+      return { ...base, type, src,
+        ...(options.originalWidth === undefined ? {} : { originalWidth: options.originalWidth }),
+        ...(options.originalHeight === undefined ? {} : { originalHeight: options.originalHeight }),
+        ...(options.aspectLocked === undefined ? {} : { aspectLocked: options.aspectLocked }),
+      };
     }
     case 'freehand': {
       const points = 'points' in partial ? partial.points : undefined;
@@ -178,7 +184,7 @@ export function cloneElementsWithOffset(
   function remapBinding(binding: AnchorBinding | null): AnchorBinding | null {
     if (binding === null) return null;
     const elementId = shapeIds.get(binding.elementId);
-    return elementId === undefined ? null : { elementId, side: binding.side };
+    return elementId === undefined ? null : { ...binding, elementId };
   }
 
   // Resolve after allocating all IDs so a connector may precede its target in Z order.

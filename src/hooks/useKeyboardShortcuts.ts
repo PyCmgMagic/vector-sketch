@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 import type { ToolType } from '../core/model/types';
+import { screenToWorld } from '../core/geometry/bounds';
+import { captureFragment, FRAGMENT_MIME, readClipboardContent, serializeFragment } from '../core/fragments/vectorFragment';
 import { reorderSelection } from '../components/LayerPanel/layerOrder';
 import { insertImageFiles, transferredFiles } from '../components/Canvas/imageImport';
 import { useEditorStore } from '../store/useEditorStore';
@@ -22,16 +24,77 @@ const arrows = new Map([
 
 function isEditing(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
+  if (target.closest('[data-editor-popover]')) return true;
   const editable = target.closest('[contenteditable]');
   return target.matches('input, textarea, select')
     || (target instanceof HTMLElement && target.isContentEditable)
     || (editable !== null && editable.getAttribute('contenteditable') !== 'false');
 }
 
-// The native copy event writes useful text for other apps and replaces a
-// previously copied system image. Keep our rich shapes in the editor clipboard.
+function canvasSize() {
+  const canvas = document.querySelector<HTMLElement>('[data-canvas-viewport]');
+  return { width: canvas?.clientWidth ?? 600, height: canvas?.clientHeight ?? 400 };
+}
+
+function canvasCenter() {
+  const size = canvasSize();
+  return screenToWorld({ x: size.width / 2, y: size.height / 2 }, useEditorStore.getState().viewport);
+}
+
+export function pasteCanvasText(text: string, structured = false, center = canvasCenter()): boolean {
+  const content = readClipboardContent(text, structured);
+  const state = useEditorStore.getState();
+  if (content.kind === 'fragment') return state.insertFragment(content.fragment, center);
+  if (content.kind === 'text') return state.pasteText(content.text, center);
+  if (content.kind === 'invalid') state.pushToast('error', content.error);
+  return false;
+}
+
+// Context-menu copy uses the system clipboard too. text/plain is the portable
+// fallback when another browser/tab strips our custom MIME type.
 export function copyCanvasSelection() {
-  if (!document.execCommand('copy')) useEditorStore.getState().copySelection();
+  const state = useEditorStore.getState();
+  try {
+    const fragment = captureFragment(state.document, state.selectedIds);
+    if (!fragment) return;
+    const text = serializeFragment(fragment);
+    state.copySelection();
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text).catch(() => {
+        if (!document.execCommand('copy')) state.pushToast('error', '复制失败，请按 Ctrl/⌘+C 重试');
+      });
+    } else if (!document.execCommand('copy')) state.pushToast('error', '复制失败，请按 Ctrl/⌘+C 重试');
+  } catch (error) { state.pushToast('error', error instanceof Error ? error.message : '无法复制选区'); }
+}
+
+export async function pasteCanvasClipboard(center = canvasCenter()) {
+  const { documentSession, viewport, pushToast } = useEditorStore.getState();
+  const active = () => useEditorStore.getState().documentSession === documentSession;
+  try {
+    let text: string | undefined;
+    if (navigator.clipboard?.read) {
+      try {
+        const items = await navigator.clipboard.read();
+        const files: File[] = [];
+        for (const item of items) {
+          const imageType = item.types.find(type => type.startsWith('image/'));
+          if (imageType) files.push(new File([await item.getType(imageType)], '剪贴板图片', { type: imageType }));
+          if (text === undefined && item.types.includes('text/plain')) text = await (await item.getType('text/plain')).text();
+        }
+        if (!active()) return;
+        if (files.length) {
+          await insertImageFiles(files, canvasSize(), { x: center.x * viewport.zoom + viewport.panX, y: center.y * viewport.zoom + viewport.panY });
+          return;
+        }
+      } catch { /* Some browsers expose read(), but only permit readText(). */ }
+    }
+    text ??= await navigator.clipboard.readText();
+    if (!active()) return;
+    if (!text.trim()) { pushToast('info', '剪贴板没有可粘贴的内容'); return; }
+    pasteCanvasText(text, false, center);
+  } catch {
+    if (active()) pushToast('error', '无法读取剪贴板，请在画布上按 Ctrl/⌘+V');
+  }
 }
 
 export function useKeyboardShortcuts({
@@ -51,11 +114,18 @@ export function useKeyboardShortcuts({
       if (event.defaultPrevented || isEditing(event.target) || isEditing(document.activeElement)
           || state.editingElementId !== null || state.exportModalOpen || state.templateModalOpen || state.mermaidModalOpen || state.shortcutModalOpen) return;
       if (!state.selectedIds.length || !event.clipboardData) return;
-      state.copySelection();
-      const { clipboard } = useEditorStore.getState();
-      if (!clipboard) return;
-      event.clipboardData.setData('text/plain', clipboard.elements.map(el => el.name).join('\n'));
-      event.preventDefault();
+      try {
+        const fragment = captureFragment(state.document, state.selectedIds);
+        if (!fragment) return;
+        const text = serializeFragment(fragment);
+        event.clipboardData.setData('text/plain', text);
+        try { event.clipboardData.setData(FRAGMENT_MIME, text); } catch { /* Plain text carries the full fragment. */ }
+        state.copySelection();
+        event.preventDefault();
+      } catch (error) {
+        event.preventDefault();
+        state.pushToast('error', error instanceof Error ? error.message : '无法复制选区');
+      }
     }
 
     function paste(event: ClipboardEvent) {
@@ -67,9 +137,13 @@ export function useKeyboardShortcuts({
       if (files.length) {
         event.preventDefault();
         void insertImageFiles(files, getCanvasSize());
-      } else if (state.clipboard) {
-        event.preventDefault();
-        state.pasteClipboard();
+      } else {
+        const structured = event.clipboardData.getData(FRAGMENT_MIME);
+        const text = structured || event.clipboardData.getData('text/plain');
+        if (text) {
+          event.preventDefault();
+          pasteCanvasText(text, Boolean(structured));
+        }
       }
     }
 
@@ -112,13 +186,13 @@ export function useKeyboardShortcuts({
       if (command) {
         const letter = key.toLowerCase();
         if (event.shiftKey && letter !== 'z' && letter !== 'g') return;
-        // Let the platform send clipboardData on its normal paste shortcut.
-        // Preserve the alternate Ctrl/⌘ shortcut for the editor clipboard.
-        const nativePaste = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? event.metaKey : event.ctrlKey;
-        if (letter === 'v' && nativePaste) return;
+        // Native clipboard events carry data synchronously and avoid permission
+        // prompts. Alternate-platform shortcuts use the same system clipboard.
+        const nativeClipboard = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? event.metaKey : event.ctrlKey;
+        if ((letter === 'v' || letter === 'c') && nativeClipboard) return;
         const actions: Record<string, () => void> = {
           z: event.shiftKey ? state.redo : state.undo, y: state.redo,
-          c: copyCanvasSelection, v: state.pasteClipboard, d: state.duplicateSelection,
+          c: copyCanvasSelection, v: () => { void pasteCanvasClipboard(); }, d: state.duplicateSelection,
           a: state.selectAll, g: event.shiftKey ? state.ungroupSelection : state.groupSelection,
           ']': () => reorderSelection('forward'), '[': () => reorderSelection('backward'),
           s: onSave, o: onOpen,

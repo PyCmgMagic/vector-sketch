@@ -1,4 +1,5 @@
 import { imageSourceError } from './imageSource';
+import { preserveJsonExtensions } from './jsonExtensions';
 import { isConnectableShape } from '../connectors/anchors';
 import type {
   AnchorBinding, CanvasElement, CanvasSettings, DocumentSchema, ElementGroup,
@@ -114,11 +115,15 @@ function style(value: unknown, path: string): ElementStyle {
 
 function label(value: unknown, path: string): ShapeLabel {
   const field = fields(value, path);
+  const padding = field('padding', optional(nonNegative));
+  const maxWidth = field('maxWidth', optional(positive));
   return {
     text: field('text', string),
     fontFamily: field('fontFamily', fontFamily),
     fontSize: field('fontSize', positive),
     color: field('color', nonBlank),
+    ...(padding === undefined ? {} : { padding }),
+    ...(maxWidth === undefined ? {} : { maxWidth }),
   };
 }
 
@@ -185,12 +190,20 @@ function element(value: unknown, path: string): CanvasElement {
       if (points.length === 0) return invalid(`${path}.points`, '画笔至少需要一个点');
       return { ...base, type, points };
     }
-    case 'image':
+    case 'image': {
+      const originalWidth = field('originalWidth', optional(positive));
+      const originalHeight = field('originalHeight', optional(positive));
+      const aspectLocked = field('aspectLocked', optional(boolean));
       return { ...base, type, src: field('src', (v, path) => {
         const src = string(v, path);
         const error = imageSourceError(src);
         return error ? invalid(path, error) : src;
-      }) };
+      }),
+      ...(originalWidth === undefined ? {} : { originalWidth }),
+      ...(originalHeight === undefined ? {} : { originalHeight }),
+      ...(aspectLocked === undefined ? {} : { aspectLocked }),
+      };
+    }
     case 'text':
       return {
         ...base, type,
@@ -262,7 +275,7 @@ export function validateDocument(raw: unknown): ValidationResult<DocumentSchema>
       groups: field('groups', groups),
     };
     checkReferences(data);
-    return { ok: true, data };
+    return { ok: true, data: preserveJsonExtensions(raw, data) };
   } catch (err) {
     return { ok: false, error: InvalidField.describe(err) };
   }

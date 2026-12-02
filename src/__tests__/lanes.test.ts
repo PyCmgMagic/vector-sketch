@@ -75,6 +75,43 @@ describe('orthogonal lanes', () => {
 });
 
 describe('scene lanes and labels', () => {
+  it('avoids overlap using the wrapped label height and exports the same routed capsules', () => {
+    const doc = createDefaultDocument();
+    const edges = ['a', 'b', 'c'].map(id => ({ ...wire(id).edge,
+      label: { text: '这是一段很长的接口说明用于检查换行后的标签避让', color: '#111111',
+        fontSize: 18, fontFamily: 'sans' as const, maxWidth: 90 } }));
+    doc.elements = edges;
+    const boxes = edges.map(edge => {
+      const route = computeConnectorSvgPath(edge, edges);
+      const layout = textLayout(edge, route.midpoint);
+      expect(layout.lines.length).toBeGreaterThan(2);
+      expect(layout.box.width).toBeLessThanOrEqual(106);
+      const svg = generateCleanSvg(doc, [edge.id], { scope: 'selection', background: 'white', padding: 4 });
+      expect(svg).toContain(`d="${route.d}"`);
+      const { x, y, width, height } = layout.box;
+      expect(svg).toContain(`<rect x="${Number(x.toFixed(6))}" y="${Number(y.toFixed(6))}" width="${Number(width.toFixed(6))}" height="${Number(height.toFixed(6))}"`);
+      return layout.box;
+    });
+    for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {
+      expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
+    }
+  });
+
+  it('recomputes label placement after a wrapping-width edit while preserving cached route geometry', () => {
+    const label = { text: '用于课程设计的接口说明用于检查换行变化', color: '#111111', fontSize: 18,
+      fontFamily: 'sans' as const, maxWidth: 240 };
+    const previous = ['a', 'b'].map(id => ({ ...wire(id).edge, label: { ...label } }));
+    const oldLayout = previous.map(edge => textLayout(edge, computeConnectorSvgPath(edge, previous).midpoint));
+    const oldPath = computeConnectorPathPoints(previous[0], previous);
+    const updated = syncBoundConnectors(previous.map(edge => ({ ...edge, label: { ...label, maxWidth: 54 } })),
+      new Set(['a', 'b']), previous) as ConnectorElement[];
+    const newLayout = updated.map(edge => textLayout(edge, computeConnectorSvgPath(edge, updated).midpoint));
+    expect(computeConnectorPathPoints(updated[0], updated)).toBe(oldPath);
+    expect(newLayout[0].box.height).toBeGreaterThan(oldLayout[0].box.height);
+    const [a, b] = newLayout.map(layout => layout.box);
+    expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
+  });
+
   it('lays out three label capsules independently and preserves their tracks in selected SVG export', () => {
     const doc = createDefaultDocument();
     const edges = ['a', 'b', 'c'].map(id => ({ ...wire(id).edge,

@@ -1,11 +1,11 @@
 import type {
   ArrowHead, Bounds, CanvasElement,
-  DocumentSchema, ElementStyle, ExportOptions, FontFamilyKey, Point, ShapeLabel,
+  DocumentSchema, ElementStyle, ExportOptions, FontFamilyKey, Point,
 } from '../model/types'
-import { labelCapsuleSize, labelTextAdvance, LINE_HEIGHT } from '../geometry/labels'
 import { computeConnectorBounds, computeConnectorPathPoints, computeConnectorSvgPath } from '../connectors/router'
 import { isConnectableShape } from '../connectors/anchors'
-import { cylinderCapRadius, cylinderPaths, documentPath, parallelogramSkew } from '../geometry/shapes'
+import { cylinderPaths, documentPath, parallelogramSkew } from '../geometry/shapes'
+import { layoutElementText, LINE_HEIGHT, type EditableElement } from '../text/layout'
 
 import { imageSourceError } from '../model/imageSource'
 import { grayscalePaint, toGrayscaleDocument } from './grayscale'
@@ -156,40 +156,29 @@ function smoothPath(points: Point[], bounds: Extents, strokeRadius: number): str
   return path.join(' ')
 }
 
-function textMarkup(label: ShapeLabel, el: CanvasElement, bounds: Extents,
-  align: 'label' | 'left' | 'center' | 'right', weight = 'normal', center?: Point): string {
-  const { cx, cy, rotate } = rotation(el)
+function elementTextMarkup(el: EditableElement, bounds: Extents, background: string, midpoint?: Point): string {
+  const { label, align, weight, box, capsule, lines, lineWidths, x, firstY } = layoutElementText(el, midpoint)
+  const { rotate } = rotation(el)
   const anchor = align === 'left' ? 'start' : align === 'right' ? 'end' : 'middle'
-  const x = align === 'left' ? el.x : align === 'right' ? el.x + el.width : (center?.x ?? cx)
-  const lines = label.text.split(/\r\n?|\n/)
-  const lineHeight = LINE_HEIGHT * label.fontSize
-  const firstLineCenterY = align === 'label'
-    ? (center?.y ?? cy) - (lines.length - 1) * lineHeight / 2 : el.y + label.fontSize / 2
   const spans = lines.map((line, i) => {
-    const width = labelTextAdvance(line, label)
+    const width = lineWidths[i]
     const left = anchor === 'start' ? x : anchor === 'end' ? x - width : x - width / 2
-    const centerY = firstLineCenterY + i * lineHeight
+    const centerY = firstY + i * LINE_HEIGHT * label.fontSize
     for (const px of [left, left + width]) {
       for (const py of [centerY - label.fontSize / 2, centerY + label.fontSize / 2]) {
         bounds.add(rotate({ x: px, y: py }))
       }
     }
-    return `<tspan x="${num(x)}" dy="${i ? '1.35em' : '0'}">${escapeXml(line || ' ')}</tspan>`
+    return `<tspan x="${num(x)}" dy="${i ? `${LINE_HEIGHT}em` : '0'}">${escapeXml(line || ' ')}</tspan>`
   })
-  return `<text x="${num(x)}" y="${num(firstLineCenterY)}" text-anchor="${anchor}" dominant-baseline="central" xml:space="preserve" font-family="${escapeXml(FONT_FAMILY_STACKS[label.fontFamily])}" font-size="${num(label.fontSize)}" font-weight="${weight}" fill="${paint(label.color)}">${spans.join('')}</text>`
-}
-
-function labelCapsule(label: ShapeLabel, el: CanvasElement, bounds: Extents, position: Point,
-  align: 'center' | 'top-left', background: string): string {
-  const { width, height } = labelCapsuleSize(label)
-  const x = align === 'center' ? position.x - width / 2 : position.x
-  const y = align === 'center' ? position.y - height / 2 : position.y
-  const { rotate } = rotation(el)
-  for (const px of [x, x + width]) {
-    for (const py of [y, y + height]) bounds.add(rotate({ x: px, y: py }))
+  let rect = ''
+  if (capsule) {
+    for (const px of [box.x, box.x + box.width]) {
+      for (const py of [box.y, box.y + box.height]) bounds.add(rotate({ x: px, y: py }))
+    }
+    rect = `<rect x="${num(box.x)}" y="${num(box.y)}" width="${num(box.width)}" height="${num(box.height)}" rx="${num(box.height / 2)}" fill="${paint(background)}"/>`
   }
-  const rect = `<rect x="${num(x)}" y="${num(y)}" width="${num(width)}" height="${num(height)}" rx="${num(height / 2)}" fill="${paint(background)}"/>`
-  return rect + textMarkup(label, el, bounds, 'label', 'normal', { x: x + width / 2, y: y + height / 2 })
+  return rect + `<text x="${num(x)}" y="${num(firstY)}" text-anchor="${anchor}" dominant-baseline="central" xml:space="preserve" font-family="${escapeXml(FONT_FAMILY_STACKS[label.fontFamily])}" font-size="${num(label.fontSize)}" font-weight="${weight}" fill="${paint(label.color)}">${spans.join('')}</text>`
 }
 
 function render(el: CanvasElement, elements: CanvasElement[], bounds: Extents, markers: Markers, background: string): string {
@@ -207,12 +196,7 @@ function render(el: CanvasElement, elements: CanvasElement[], bounds: Extents, m
       bounds.add({ x: cx, y: cy }, Math.abs(cos) * (hx - r) + Math.abs(sin) * (hy - r) + r + radius,
         Math.abs(sin) * (hx - r) + Math.abs(cos) * (hy - r) + r + radius)
       body = `<rect x="${num(x)}" y="${num(y)}" width="${num(width)}" height="${num(height)}" rx="${num(r)}" ${styleAttributes(style, paint(style.fill))}/>`
-      if (el.type === 'frame') {
-        const label: ShapeLabel = {
-          fontFamily: 'sans', fontSize: 14, color: style.stroke, ...el.label, text: el.label?.text || el.name,
-        }
-        body += labelCapsule(label, el, bounds, { x: x + 12, y: y - 10 }, 'top-left', background)
-      }
+      if (el.type === 'frame') body += elementTextMarkup(el, bounds, background)
       break
     }
     case 'ellipse':
@@ -258,7 +242,7 @@ function render(el: CanvasElement, elements: CanvasElement[], bounds: Extents, m
       for (const px of [x, x + width]) {
         for (const py of [y, y + height]) bounds.add(rotate({ x: px, y: py }))
       }
-      body = textMarkup(el, el, bounds, el.textAlign, el.fontWeight)
+      body = elementTextMarkup(el, bounds, background)
       break
     }
     case 'freehand': {
@@ -283,15 +267,14 @@ function render(el: CanvasElement, elements: CanvasElement[], bounds: Extents, m
       const { d, midpoint } = computeConnectorSvgPath(el, elements)
       body = `<path d="${d}" ${styleAttributes(style, 'none')}${heads}/>`
       if (el.label?.text.trim()) {
-        body += labelCapsule(el.label, { ...el, rotation: 0 }, bounds, midpoint, 'center', background)
+        body += elementTextMarkup({ ...el, rotation: 0 }, bounds, background, midpoint)
       }
       transform = ''
       break
     }
   }
   if (isConnectableShape(el) && el.type !== 'frame' && el.label) {
-    const center = el.type === 'cylinder' ? { x: cx, y: cy + 0.7 * cylinderCapRadius(height) } : undefined
-    body += textMarkup(el.label, el, bounds, 'label', 'normal', center)
+    body += elementTextMarkup(el, bounds, background)
   }
   const filter = style.shadow ? ' filter="url(#vd-shadow)"' : ''
   if (style.shadow && flatPath) {

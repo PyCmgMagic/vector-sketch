@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { isConnectableShape } from '../../core/connectors/anchors';
 import { computeConnectorPathPoints } from '../../core/connectors/router';
 import { getElementAABB, getElementCenter, getUnionBounds, rotatePoint } from '../../core/geometry/bounds';
+import type { SelectionTransformOverlay } from '../../core/geometry/selectionTransform';
 import type { AnchorSide, Bounds, CanvasElement, Point, ResizeHandle } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
 
@@ -52,7 +53,7 @@ function ExtendButton({ elementId, point, side, zoom }: {
 
 interface HandleProps {
   kind: ResizeHandle | 'rotate' | 'start' | 'end';
-  elementId: string;
+  elementId?: string;
   point: Point;
   zoom: number;
   cursor: string;
@@ -79,19 +80,44 @@ interface SelectionOverlayProps {
   selectedIds: string[];
   zoom: number;
   rotationAngle?: number | null;
+  selectionTransformOverlay?: SelectionTransformOverlay | null;
 }
 
 export const SelectionOverlay = memo(function SelectionOverlay({
-  elements, selectedIds, zoom, rotationAngle,
+  elements, selectedIds, zoom, rotationAngle, selectionTransformOverlay,
 }: SelectionOverlayProps) {
   if (!selectedIds.length) return null;
   const ids = new Set(selectedIds);
   const selected = elements.filter(element => element.visible && ids.has(element.id));
   if (selected.length === 0) return null;
   if (selectedIds.length > 1) {
-    const bounds = getUnionBounds(selected);
-    return <rect {...bounds} pointerEvents="none" fill="none" stroke={primary}
-      strokeWidth={1.5 / zoom} strokeDasharray={`${5 / zoom} ${4 / zoom}`} />;
+    const movable = selected.filter(element => !element.locked);
+    const bounds = selectionTransformOverlay?.bounds ?? getUnionBounds(movable.length ? movable : selected);
+    if (!bounds) return null;
+    const { x, y, width, height } = bounds;
+    const center = getElementCenter(bounds);
+    const rotation = selectionTransformOverlay?.rotation ?? 0;
+    const rotationHandle = { x: center.x, y: y - 26 / zoom };
+    const cursorOffset = Math.round(rotation / 45);
+    return <g pointerEvents="none" data-selection-transform=""
+      transform={`rotate(${rotation} ${center.x} ${center.y})`}>
+      <rect {...bounds} fill="none" stroke={primary}
+        strokeWidth={1.5 / zoom} strokeDasharray={`${5 / zoom} ${4 / zoom}`} />
+      {movable.length > 0 && <>
+        <line x1={center.x} y1={y} x2={rotationHandle.x} y2={rotationHandle.y}
+          stroke={primary} strokeWidth={1 / zoom} />
+        {(['nw', 'ne', 'se', 'sw'] as const).map((handle, index) => <Handle key={handle} kind={handle}
+          point={{ x: handle.includes('w') ? x : x + width, y: handle.includes('n') ? y : y + height }}
+          zoom={zoom} cursor={resizeCursors[((index * 2 + cursorOffset) % 4 + 4) % 4]} />)}
+        <Handle kind="rotate" point={rotationHandle} zoom={zoom} cursor="grab" round />
+      </>}
+      {rotationAngle != null && <g
+        transform={`translate(${rotationHandle.x} ${rotationHandle.y}) rotate(${-rotation}) scale(${1 / zoom})`}>
+        <rect x={12} y={-10} width={42} height={20} rx={5} fill="#1E293B" />
+        <text x={33} y={0} textAnchor="middle" dominantBaseline="central"
+          fontSize={11} fill="#FFFFFF">{Math.round(rotationAngle) % 360}°</text>
+      </g>}
+    </g>;
   }
 
   const element = selected[0];

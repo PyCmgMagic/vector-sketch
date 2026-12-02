@@ -1,4 +1,5 @@
 import type { DraftSaveStatus } from '../core/io/serializer';
+import type { VectorFragment } from '../core/fragments/vectorFragment';
 import type {
   AlignDirection,
   AnchorPoint,
@@ -69,6 +70,8 @@ export interface EditorStoreState {
   deleteElements: (ids?: string[]) => void;
   copySelection: () => void;
   pasteClipboard: () => void;
+  insertFragment: (fragment: VectorFragment, center?: Point) => boolean;
+  pasteText: (text: string, center?: Point) => boolean;
   duplicateSelection: () => void;
   extendFromAnchor: (sourceId: string, side: AnchorSide) => string | null;
 

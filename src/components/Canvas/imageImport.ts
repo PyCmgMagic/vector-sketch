@@ -63,6 +63,7 @@ export async function insertImageFiles(files: File[], size: CanvasSize, screenPo
       current.setContextMenu(null);
       current.addElement(createElement('image', {
         src, name, width, height, x: center.x - width / 2 + offset, y: center.y - height / 2 + offset,
+        originalWidth: image.naturalWidth, originalHeight: image.naturalHeight, aspectLocked: true,
       }));
       inserted++;
     } catch {

@@ -70,6 +70,8 @@ export interface ShapeLabel {
   fontFamily: FontFamilyKey;
   fontSize: number;
   color: string;
+  padding?: number;         // 缺省 12，节点文字内边距
+  maxWidth?: number;        // 连线标签的文本最大宽度，缺省 240
 }
 
 export interface RectElement extends BaseElement {
@@ -135,6 +137,9 @@ export interface FreehandElement extends BaseElement {
 export interface ImageElement extends BaseElement {
   type: 'image';
   src: string;
+  originalWidth?: number;
+  originalHeight?: number;
+  aspectLocked?: boolean;   // 缺省 true，旧文件继续按当前比例调整
 }
 
 export interface TextElement extends BaseElement {

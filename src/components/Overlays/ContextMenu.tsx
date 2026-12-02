@@ -6,7 +6,7 @@ import {
   Magnet, Minus, Scan, SendToBack, SquareDashed, SquareStack, Trash2, Ungroup, type LucideIcon,
 } from 'lucide-react';
 import type { ContextMenuState } from '../../core/model/types';
-import { copyCanvasSelection } from '../../hooks/useKeyboardShortcuts';
+import { copyCanvasSelection, pasteCanvasClipboard } from '../../hooks/useKeyboardShortcuts';
 import { useEditorStore } from '../../store/useEditorStore';
 import { openSelectionExport } from './ExportModal';
 
@@ -45,7 +45,6 @@ function OpenMenu({ menu }: { menu: ContextMenuState }) {
   const canvas = useEditorStore(state => state.document.canvas);
   const elements = useEditorStore(state => state.document.elements);
   const selectedIds = useEditorStore(state => state.selectedIds);
-  const canPaste = useEditorStore(state => Boolean(state.clipboard?.elements.length));
   const actions = useEditorStore.getState();
   const targetIndex = elements.findIndex(el => el.id === menu.targetElementId);
   const target = elements[targetIndex];
@@ -148,7 +147,7 @@ function OpenMenu({ menu }: { menu: ContextMenuState }) {
   }, [menu]);
 
   const paste: MenuCommand = {
-    label: '粘贴', icon: ClipboardPaste, run: actions.pasteClipboard, disabled: !canPaste,
+    label: '粘贴', icon: ClipboardPaste, run: () => { void pasteCanvasClipboard(menu.worldPoint); },
   };
   let groups: MenuCommand[][];
   if (target) {

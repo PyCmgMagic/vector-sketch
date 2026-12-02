@@ -3,6 +3,7 @@ import { screenToWorld } from '../../core/geometry/bounds';
 import type { Point } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
 import { createStencilElement, stencilGroups, stencilMime, type Stencil } from './stencils';
+import { PersonalLibrary } from './PersonalLibrary';
 
 const viewportSelector = '[data-canvas-viewport]';
 
@@ -70,6 +71,7 @@ export function ComponentLibrary() {
   }
 
   return <div className="space-y-4 px-3 py-3">
+    <PersonalLibrary />
     {stencilGroups.map(group => <section key={group.name} aria-label={group.name}>
       <h3 className="mb-2 text-xs font-semibold">{group.name}</h3>
       <div className="grid grid-cols-2 gap-1.5">

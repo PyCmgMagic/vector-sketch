@@ -41,8 +41,11 @@ function updatedShapeName(element: ConnectableShapeElement, text: string): strin
 function TextInput({ element, elements, viewport, background }: EditorProps & { element: EditableElement }) {
   const connector = element.type === 'line' || element.type === 'arrow';
   const midpoint = connector ? computeConnectorSvgPath(element, elements).midpoint : undefined;
-  const { label, align, anchor, weight, box, capsule } = textLayout(element, midpoint);
-  const [value, setValue] = useState(label.text);
+  const originalLabel = textLayout(element, midpoint).label;
+  const [value, setValue] = useState(originalLabel.text);
+  const draft = element.type === 'text' ? { ...element, text: value }
+    : { ...element, label: { ...originalLabel, text: value } };
+  const { label, align, anchor, weight, box, capsule, lines } = textLayout(draft, midpoint);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const measureRef = useRef<HTMLSpanElement>(null);
   const rotation = connector ? 0 : element.rotation;
@@ -57,7 +60,7 @@ function TextInput({ element, elements, viewport, background }: EditorProps & { 
   function finish(text: string) {
     const store = useEditorStore.getState();
     if (store.editingElementId !== element.id) return;
-    if (text !== label.text.replace(/\r\n?/g, '\n')) {
+    if (text !== originalLabel.text.replace(/\r\n?/g, '\n')) {
       const measuredWidth = measureRef.current?.offsetWidth ?? element.width;
       store.updateElements([element.id], current => {
         if (current.type === 'text') return fitTextBox(current, text, measuredWidth);
@@ -78,15 +81,16 @@ function TextInput({ element, elements, viewport, background }: EditorProps & { 
       fontSize: label.fontSize, lineHeight: LINE_HEIGHT, textAlign: align, color: label.color,
     }}>
       <div style={{
-        position: 'absolute', width: 'max-content', minWidth: '100%',
+        position: 'absolute', width: centered ? Math.max(label.fontSize, box.width - (capsule ? 16 : 0)) : 'max-content',
+        minWidth: centered ? undefined : '100%',
         left: `${anchor * 100}%`, top: centered ? '50%' : `${(1 - LINE_HEIGHT) / 2}em`,
         transform: `translate(${-anchor * 100}%, ${centered ? -50 : 0}%)`,
       }}>
         <span aria-hidden="true" ref={measureRef} style={{ display: 'block', whiteSpace: 'pre', visibility: 'hidden' }}>
-          {value + '\u200b'}
+          {(centered ? lines.join('\n') : value) + '\u200b'}
         </span>
         <textarea ref={inputRef} data-inline-editor="" aria-label={connector ? '编辑连线标签' : centered ? '编辑图形标签' : '编辑文本'}
-          spellCheck={false} wrap="off" rows={1} value={value} onChange={event => setValue(event.target.value)}
+          spellCheck={false} wrap={centered ? 'soft' : 'off'} rows={1} value={value} onChange={event => setValue(event.target.value)}
           onBlur={event => finish(event.currentTarget.value)}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
@@ -99,7 +103,8 @@ function TextInput({ element, elements, viewport, background }: EditorProps & { 
           }}
           style={{
             position: 'absolute', inset: 0, width: '100%', height: '100%', boxSizing: 'border-box',
-            resize: 'none', overflow: 'hidden', padding: 0, margin: 0, border: 0, borderRadius: 0,
+            resize: 'none', overflow: 'auto', overflowWrap: centered ? 'anywhere' : undefined,
+            whiteSpace: centered ? 'pre-wrap' : 'pre', padding: 0, margin: 0, border: 0, borderRadius: 0,
             outline: `${1 / viewport.zoom}px solid var(--primary)`, background: capsule ? background : 'transparent',
             color: 'inherit', font: 'inherit', textAlign: align, pointerEvents: 'auto', userSelect: 'text',
           }}

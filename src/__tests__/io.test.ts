@@ -38,6 +38,8 @@ const page = (...elements: CanvasElement[]): DocumentSchema => ({
 const options = { scope: 'all', background: 'transparent', padding: 0 } as const;
 const viewBox = (svg: string) => /<svg\b[^>]*\bviewBox="([^"]+)"/.exec(svg)?.[1]
   .trim().split(/[ ,]+/).map(Number);
+const exportedText = (svg: string) => [...svg.matchAll(/<text\b[^>]*>(.*?)<\/text>/g)]
+  .map(match => match[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ''));
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -182,7 +184,7 @@ describe('内置预设', () => {
     }
     for (const el of doc.elements) {
       if ('label' in el && el.label) {
-        for (const line of el.label.text.split('\n')) expect(svg).toContain('>' + line.replaceAll('&', '&amp;') + '<');
+        expect(exportedText(svg)).toContain(el.label.text.replaceAll('&', '&amp;').replace(/\s+/g, ''));
       }
     }
   });
@@ -200,7 +202,7 @@ describe('纯净 SVG', () => {
     expect(svg).toContain('<ellipse');
     expect(svg).toMatch(/<polygon\b[^>]*points="/);
     expect(svg).toMatch(/<path\b[^>]*d="[^"]*Q/);
-    expect(svg.match(/标记 &lt;&amp;/g)).toHaveLength(3);
+    expect(exportedText(svg).filter(text => text === '标记&lt;&amp;&gt;')).toHaveLength(3);
     expect(svg).toContain('A &lt; B &amp; C');
     expect(svg).toMatch(/<tspan\b[^>]*dy="1\.35em"[^>]*>第二行<\/tspan>/);
     expect(svg).toContain('text-anchor="end"');

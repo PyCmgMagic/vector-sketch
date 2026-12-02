@@ -13,6 +13,7 @@ build/
 out/
 target/
 coverage/
+test-results/
 
 # Temporary files and logs
 .tmp/

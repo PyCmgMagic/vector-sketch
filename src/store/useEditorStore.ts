@@ -10,6 +10,8 @@ import {
   createHistoryState, pushHistory, redoHistory, undoHistory,
 } from '../core/history/historyStack';
 import { restoreDraftForTab, saveDraftToStorage } from '../core/io/serializer';
+import { cloneFragment, validateFragment } from '../core/fragments/vectorFragment';
+import { plainTextFragment } from '../core/fragments/plainText';
 import { cloneElementsWithOffset, createDefaultDocument, createElement, createId } from '../core/model/factory';
 import type {
   CanvasElement, DocumentSchema, DocumentSnapshot, ElementGroup, HistoryState, ViewportState,
@@ -22,7 +24,7 @@ const defaultName = '未命名示意图';
 const initialViewport = (): ViewportState => ({ panX: 0, panY: 0, zoom: 1 });
 const clampZoom = (zoom: number) => Math.min(5, Math.max(0.1, zoom));
 
-type DocumentSettings = Pick<DocumentSchema, 'name' | 'canvas'>;
+type DocumentSettings = Omit<DocumentSchema, 'elements' | 'groups' | 'updatedAt' | 'schemaVersion'>;
 
 function selectedElements({ selectedIds, document }: EditorStoreState) {
   const ids = new Set(selectedIds);
@@ -63,11 +65,15 @@ function groupIds(elements: CanvasElement[]) {
 }
 
 export const useEditorStore = create<EditorStoreState>((set, get) => {
-  // Only crossing a document replacement restores paper settings and the title.
+  // Only crossing a document replacement restores document metadata and paper settings.
   // Ordinary element edits keep their existing snapshot semantics.
   const replacementSettings = new WeakMap<DocumentSnapshot, DocumentSettings>();
   function rememberSettings(snapshot: DocumentSnapshot | undefined, document: DocumentSchema) {
-    if (snapshot) replacementSettings.set(snapshot, { name: document.name, canvas: { ...document.canvas } });
+    if (snapshot) {
+      const metadata = { ...document } as Partial<DocumentSchema>;
+      delete metadata.elements; delete metadata.groups; delete metadata.updatedAt; delete metadata.schemaVersion;
+      replacementSettings.set(snapshot, structuredClone(metadata) as DocumentSettings);
+    }
   }
 
   function edit(
@@ -121,12 +127,16 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
   function insertCopies(source: DocumentSnapshot) {
     if (!source.elements.length) return;
     const copies = cloneElementsWithOffset(source.elements, source.groups);
+    insertSnapshot(copies);
+  }
+
+  function insertSnapshot(copies: DocumentSnapshot) {
     const { document } = get();
     const selection = copies.elements.map(el => el.id);
     edit({
       elements: [...document.elements, ...copies.elements],
       groups: { ...document.groups, ...copies.groups },
-    }, { selection, changedIds: new Set(selection), editingElementId: null });
+    }, { selection, changedIds: new Set(selection), editingElementId: null, finishPendingTransaction: true });
   }
 
   function restore(history: HistoryState, snapshot: DocumentSnapshot | null, settings?: DocumentSettings) {
@@ -135,7 +145,10 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       history, editingElementId: null,
       ...(settings && { documentSession: get().documentSession + 1 }),
       selectedIds: validIds(selectedIds, snapshot?.elements ?? document.elements),
-      ...(snapshot && { document: { ...document, ...settings, ...snapshot, updatedAt: new Date().toISOString() } }),
+      ...(snapshot && { document: {
+        ...(settings ? { schemaVersion: 1 as const, ...structuredClone(settings) } : document),
+        ...snapshot, updatedAt: new Date().toISOString(),
+      } }),
     });
   }
 
@@ -246,6 +259,19 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     pasteClipboard() {
       const { clipboard } = get();
       if (clipboard) insertCopies(clipboard);
+    },
+    insertFragment(fragment, center) {
+      const checked = validateFragment(fragment);
+      if (!checked.ok) { get().pushToast('error', checked.error); return false; }
+      if (center && (!Number.isFinite(center.x) || !Number.isFinite(center.y))) return false;
+      insertSnapshot(cloneFragment(checked.data, center));
+      set({ activeTool: 'select', contextMenu: null });
+      return true;
+    },
+    pasteText(text, center) {
+      const point = center ?? screenToWorld({ x: 300, y: 200 }, get().viewport);
+      const fragment = plainTextFragment(text, get().document.canvas.background, point);
+      return fragment ? get().insertFragment(fragment, point) : false;
     },
     duplicateSelection() {
       insertCopies({ elements: selectedElements(get()), groups: get().document.groups });

@@ -233,7 +233,7 @@ describe('V2 模型与 JSON 兼容性', () => {
     delete rect.style.shadow;
     const doc = documentWith({ ...rect, extension: 'V1' });
     expect(deserializeDocument(JSON.stringify(doc))).toStrictEqual({ ok: true, data: doc });
-    expect(validateDocument(doc)).toStrictEqual({ ok: true, data: { ...doc, elements: [rect] } });
+    expect(validateDocument(doc)).toStrictEqual({ ok: true, data: doc });
   });
 
   it.each(newShapes)('%s 支持标签、阴影、绑定及带锚点的副本往返', type => {

@@ -51,11 +51,7 @@ export const ConnectorMarkerDefs = memo(function ConnectorMarkerDefs({ prefix, e
 });
 
 function ElementText({ element, background, midpoint }: { element: EditableElement; background: string; midpoint?: Point }) {
-  const { label, align, anchor, weight, box, capsule } = textLayout(element, midpoint);
-  const lines = label.text.split(/\r\n?|\n/);
-  const x = box.x + box.width * anchor;
-  const firstY = element.type === 'text' ? element.y + label.fontSize / 2
-    : box.y + (box.height - (lines.length - 1) * label.fontSize * LINE_HEIGHT) / 2;
+  const { label, align, weight, box, capsule, lines, x, firstY } = textLayout(element, midpoint);
   return <>
     {capsule && <rect {...box} rx={box.height / 2} fill={paint(background)} stroke="none" />}
     <text x={x} y={firstY} dominantBaseline="central" xmlSpace="preserve" style={{ whiteSpace: 'pre' }}

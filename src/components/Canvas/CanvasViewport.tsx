@@ -37,7 +37,7 @@ export function CanvasViewport() {
   const svg = useRef<SVGSVGElement>(null);
   const markerPrefix = useId();
   const gridId = markerPrefix + '-grid';
-  const { handlers, mode, cursor, worldPoint, marquee, draft, rotationAngle } = usePointerController(svg);
+  const { handlers, mode, cursor, worldPoint, marquee, draft, rotationAngle, selectionTransformOverlay } = usePointerController(svg);
   const doc = useEditorStore(s => s.document);
   const { canvas, elements } = doc;
   const grayscale = useEditorStore(s => s.grayscalePreview);
@@ -128,7 +128,8 @@ export function CanvasViewport() {
           </g>
           <GuidesOverlay guides={activeGuides} zoom={zoom} />
           {tool === 'select' && !editing && (
-            <SelectionOverlay elements={elements} selectedIds={selectedIds} zoom={zoom} rotationAngle={rotationAngle} />
+            <SelectionOverlay elements={elements} selectedIds={selectedIds} zoom={zoom} rotationAngle={rotationAngle}
+              selectionTransformOverlay={selectionTransformOverlay} />
           )}
           {showAnchors && <AnchorsOverlay elements={elements} hoveredAnchor={hoveredAnchor} zoom={zoom} />}
           {marquee && <MarqueeOverlay bounds={marquee} zoom={zoom} />}

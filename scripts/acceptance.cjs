@@ -589,6 +589,8 @@ async function verifyTouchWorkspace(browser, url) {
     await verifyIsolatedDrafts(browser, url);
     await verifyDraftFailureNotice(browser, url);
   } catch (e) {
+    await fs.mkdir('test-results', { recursive: true });
+    await page.screenshot({ path: 'test-results/acceptance-failure.png', fullPage: true }).catch(() => {});
     console.error('FAIL', e);
     console.error('UI', (await page.locator('body').innerText()).slice(0, 2200));
     process.exitCode = 1;
