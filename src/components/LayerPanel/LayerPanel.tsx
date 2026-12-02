@@ -8,6 +8,7 @@ import { useEditorStore } from '../../store/useEditorStore';
 import { ComponentLibrary } from './ComponentLibrary';
 import { LayerRow, iconButton, layerTypes } from './LayerRow';
 import { reorderSelection } from './layerOrder';
+import { SceneSearchPanel } from '../Search/SceneSearchPanel';
 
 const orderButtons: { action: ZOrderAction; label: string; icon: LucideIcon }[] = [
   { action: 'front', label: '置顶', icon: ArrowUpToLine },
@@ -150,6 +151,7 @@ function LayerOutline() {
 const tabs = [
   { id: 'library', icon: LayoutGrid, label: '组件库' },
   { id: 'layers', icon: Layers, label: '图层' },
+  { id: 'search', icon: Search, label: '查找' },
 ] as const;
 
 function PanelContents() {
@@ -161,22 +163,23 @@ function PanelContents() {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
 
   return (
-    <aside aria-label={active === 'layers' ? '图层大纲' : '组件库'} data-theme={theme}
+    <aside aria-label={active === 'layers' ? '图层大纲' : active === 'search' ? '画布查找' : '组件库'} data-theme={theme}
       className="flex h-full min-h-0 w-[248px] max-w-full shrink-0 flex-col border-r border-[var(--border)] bg-[var(--chrome)] text-xs text-[var(--ink)]">
       <div className="shrink-0 px-3 py-3">
-        <div role="tablist" aria-label="左侧面板" className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--border)] bg-[var(--chrome)] p-1">
+        <div role="tablist" aria-label="左侧面板" className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--border)] bg-[var(--chrome)] p-1">
           {tabs.map(({ id, icon: Icon, label }, index) => (
             <button key={id} id={prefix + '-tab-' + id} role="tab" type="button"
               ref={button => { buttons.current[index] = button; }}
               aria-selected={active === id} aria-controls={prefix + '-panel-' + id}
+              aria-label={id === 'layers' ? `${label} (${count})` : label}
               tabIndex={active === id ? 0 : -1}
               className="flex h-8 items-center justify-center gap-1.5 rounded-md font-medium hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--primary)] aria-selected:bg-[var(--surface)] aria-selected:text-[var(--primary)] aria-selected:shadow-sm"
               onClick={() => setActive(id)}
               onKeyDown={event => {
                 let next: number;
                 switch (event.key) {
-                  case 'ArrowLeft':
-                  case 'ArrowRight': next = 1 - index; break;
+                  case 'ArrowLeft': next = (index - 1 + tabs.length) % tabs.length; break;
+                  case 'ArrowRight': next = (index + 1) % tabs.length; break;
                   case 'Home': next = 0; break;
                   case 'End': next = tabs.length - 1; break;
                   default: return;
@@ -186,7 +189,7 @@ function PanelContents() {
                 buttons.current[next]?.focus();
               }}>
               <Icon size={14} aria-hidden="true" />
-              <span className="tabular-nums">{id === 'layers' ? `${label} (${count})` : label}</span>
+              <span>{label}</span>
             </button>
           ))}
         </div>
@@ -198,6 +201,10 @@ function PanelContents() {
       <section id={prefix + '-panel-layers'} role="tabpanel" aria-labelledby={prefix + '-tab-layers'}
         hidden={active !== 'layers'} className="flex min-h-0 flex-1 flex-col">
         <LayerOutline />
+      </section>
+      <section id={prefix + '-panel-search'} role="tabpanel" aria-labelledby={prefix + '-tab-search'}
+        hidden={active !== 'search'} className="flex min-h-0 flex-1 flex-col">
+        {active === 'search' && <SceneSearchPanel />}
       </section>
     </aside>
   );

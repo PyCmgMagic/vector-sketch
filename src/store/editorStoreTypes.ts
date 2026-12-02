@@ -46,7 +46,7 @@ export interface EditorStoreState {
 
   // 弹窗与面板折叠态
   leftPanelOpen: boolean;
-  leftPanelTab: 'layers' | 'library';
+  leftPanelTab: 'layers' | 'library' | 'search';
   rightPanelOpen: boolean;
   mermaidModalOpen: boolean;
   exportModalOpen: boolean;
@@ -116,6 +116,6 @@ export interface EditorStoreState {
   pushToast: (type: ToastMessage['type'], message: string) => void;
   dismissToast: (id: string) => void;
   setPanelOpen: (side: 'left' | 'right', open: boolean) => void;
-  setLeftPanelTab: (tab: 'layers' | 'library') => void;
+  setLeftPanelTab: (tab: 'layers' | 'library' | 'search') => void;
   setModalOpen: (modal: 'export' | 'template' | 'shortcut' | 'mermaid', open: boolean) => void;
 }

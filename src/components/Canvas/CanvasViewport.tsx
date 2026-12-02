@@ -18,6 +18,7 @@ import { FloatingActionBar } from './FloatingActionBar';
 import { GuidesOverlay, MarqueeOverlay } from './GuidesOverlay';
 import { InlineTextEditor } from './InlineTextEditor';
 import { SelectionOverlay } from './SelectionOverlay';
+import { SearchHighlight } from '../Search/SearchHighlight';
 
 const ElementLayer = memo(function ElementLayer({ elements, zoom, editingId, markerPrefix, background }: {
   elements: CanvasElement[];
@@ -127,6 +128,7 @@ export function CanvasViewport() {
             </g>}
           </g>
           <GuidesOverlay guides={activeGuides} zoom={zoom} />
+          <SearchHighlight />
           {tool === 'select' && !editing && (
             <SelectionOverlay elements={elements} selectedIds={selectedIds} zoom={zoom} rotationAngle={rotationAngle}
               selectionTransformOverlay={selectionTransformOverlay} />

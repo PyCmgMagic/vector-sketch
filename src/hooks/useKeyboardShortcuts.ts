@@ -5,6 +5,7 @@ import { captureFragment, FRAGMENT_MIME, readClipboardContent, serializeFragment
 import { reorderSelection } from '../components/LayerPanel/layerOrder';
 import { insertImageFiles, transferredFiles } from '../components/Canvas/imageImport';
 import { useEditorStore } from '../store/useEditorStore';
+import { openSceneSearch } from '../store/useSceneSearchStore';
 
 interface KeyboardShortcutOptions {
   onSave: () => void;
@@ -191,6 +192,7 @@ export function useKeyboardShortcuts({
         const nativeClipboard = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? event.metaKey : event.ctrlKey;
         if ((letter === 'v' || letter === 'c') && nativeClipboard) return;
         const actions: Record<string, () => void> = {
+          f: openSceneSearch,
           z: event.shiftKey ? state.redo : state.undo, y: state.redo,
           c: copyCanvasSelection, v: () => { void pasteCanvasClipboard(); }, d: state.duplicateSelection,
           a: state.selectAll, g: event.shiftKey ? state.ungroupSelection : state.groupSelection,
