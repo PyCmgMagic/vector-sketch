@@ -1,0 +1,140 @@
+import {
+  ArrowUpRight, Circle, CircleHelp, Diamond, FileOutput, FilePlus2, FolderOpen,
+  Grid2X2, Hand, LayoutTemplate, Magnet, Moon, MousePointer2, PanelLeft,
+  PanelRight, Pencil, PenTool, Redo2, Save, Slash, Square, Sun, Type, Undo2,
+  type LucideIcon,
+} from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
+import type { ToolType } from '../../core/model/types';
+import { useEditorStore } from '../../store/useEditorStore';
+import { openLocalDocument, saveLocalDocument } from './documentFiles';
+
+type ToolbarProps = {
+  onRequestOpenFile?: () => void;
+  onRequestSaveFile?: () => void;
+};
+
+const drawingTools: ReadonlyArray<{
+  tool: ToolType; label: string; key: string; icon: LucideIcon;
+}> = [
+  { tool: 'select', label: '选择', key: 'V', icon: MousePointer2 },
+  { tool: 'hand', label: '抓手', key: 'H', icon: Hand },
+  { tool: 'rect', label: '矩形', key: 'R', icon: Square },
+  { tool: 'ellipse', label: '椭圆', key: 'O', icon: Circle },
+  { tool: 'diamond', label: '菱形', key: 'D', icon: Diamond },
+  { tool: 'line', label: '直线', key: 'L', icon: Slash },
+  { tool: 'arrow', label: '箭头', key: 'A', icon: ArrowUpRight },
+  { tool: 'freehand', label: '画笔', key: 'P', icon: Pencil },
+  { tool: 'text', label: '文本', key: 'T', icon: Type },
+];
+
+type ButtonProps = {
+  icon: LucideIcon;
+  label: string;
+  shortcut?: string;
+  onClick: () => void;
+  pressed?: boolean;
+  disabled?: boolean;
+};
+
+function ToolbarButton({ icon: Icon, label, shortcut, onClick, pressed, disabled }: ButtonProps) {
+  return (
+    <button type="button" aria-label={label} aria-pressed={pressed} disabled={disabled}
+      title={shortcut ? `${label} (${shortcut})` : label} onClick={onClick}
+      className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-(--ink)/80 hover:bg-(--border) focus-visible:outline-2 focus-visible:outline-(--primary) focus-visible:outline-offset-[-2px] disabled:pointer-events-none disabled:opacity-30 aria-pressed:bg-(--primary)/15 aria-pressed:text-(--primary)">
+      <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
+    </button>
+  );
+}
+
+function DocumentTitle() {
+  const name = useEditorStore(state => state.document.name);
+  return (
+    <input key={name} type="text" defaultValue={name} aria-label="文档标题" title={`重命名「${name}」`}
+      className="w-24 min-w-0 truncate rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm font-semibold hover:border-(--border) focus:border-(--primary) focus:bg-(--surface) focus:outline-none xl:w-36"
+      onFocus={event => event.currentTarget.select()}
+      onBlur={event => {
+        const input = event.currentTarget;
+        useEditorStore.getState().renameDocument(input.value);
+        input.value = useEditorStore.getState().document.name;
+      }}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
+        event.stopPropagation();
+        event.preventDefault();
+        if (event.key === 'Escape') event.currentTarget.value = name;
+        event.currentTarget.blur();
+      }} />
+  );
+}
+
+function newDocument() {
+  const state = useEditorStore.getState();
+  if ((state.document.elements.length || state.history.past.length || state.history.future.length)
+      && !window.confirm('新建将替换当前文档及本地草稿。若需保留，请先保存文件。继续新建？')) return;
+  state.newDocument();
+}
+
+function Separator() {
+  return <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-(--border)" />;
+}
+
+export function TopToolbar({
+  onRequestOpenFile = openLocalDocument, onRequestSaveFile = saveLocalDocument,
+}: ToolbarProps = {}) {
+  const { canvas, activeTool, canUndo, canRedo, leftOpen, rightOpen } = useEditorStore(useShallow(state => ({
+    canvas: state.document.canvas,
+    activeTool: state.activeTool,
+    canUndo: state.history.past.length > 0,
+    canRedo: state.history.future.length > 0,
+    leftOpen: state.leftPanelOpen,
+    rightOpen: state.rightPanelOpen,
+  })));
+  const { undo, redo, setActiveTool, updateCanvasSettings, setModalOpen, setPanelOpen } = useEditorStore.getState();
+  const dark = canvas.theme === 'dark';
+
+  return (
+    <header aria-label="顶部工具栏" data-theme={canvas.theme}
+      className="h-12 w-full min-w-0 shrink-0 overflow-x-auto border-b border-(--border) bg-(--chrome) text-(--ink) [scrollbar-width:none]">
+      <div className="grid h-full w-max min-w-full grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center gap-2 px-2">
+        <div role="group" aria-label="文档" className="flex items-center">
+          <span role="img" aria-label="VectorDraft" title="VectorDraft"
+            className="mr-1 inline-flex size-7 items-center justify-center rounded-lg bg-(--primary) text-white">
+            <PenTool size={18} aria-hidden="true" />
+          </span>
+          <DocumentTitle />
+          <Separator />
+          <ToolbarButton icon={FilePlus2} label="新建文档" onClick={newDocument} />
+          <ToolbarButton icon={FolderOpen} label="打开文件" shortcut="Ctrl/⌘+O" onClick={onRequestOpenFile} />
+          <ToolbarButton icon={Save} label="保存文件" shortcut="Ctrl/⌘+S" onClick={onRequestSaveFile} />
+          <ToolbarButton icon={FileOutput} label="导出" onClick={() => setModalOpen('export', true)} />
+          <ToolbarButton icon={LayoutTemplate} label="模板库" onClick={() => setModalOpen('template', true)} />
+        </div>
+        <div role="group" aria-label="绘图工具"
+          className="flex items-center rounded-lg border border-(--border) bg-(--surface) p-0.5">
+          {drawingTools.map(({ tool, icon, label, key }) => (
+            <ToolbarButton key={tool} icon={icon} label={label} shortcut={key}
+              pressed={activeTool === tool} onClick={() => setActiveTool(tool)} />
+          ))}
+        </div>
+        <div role="group" aria-label="工作区" className="flex items-center justify-self-end">
+          <ToolbarButton icon={Undo2} label="撤销" shortcut="Ctrl/⌘+Z" disabled={!canUndo} onClick={undo} />
+          <ToolbarButton icon={Redo2} label="重做" shortcut="Ctrl/⌘+Shift+Z" disabled={!canRedo} onClick={redo} />
+          <Separator />
+          <ToolbarButton icon={Grid2X2} label="网格" pressed={canvas.gridEnabled}
+            onClick={() => updateCanvasSettings({ gridEnabled: !canvas.gridEnabled })} />
+          <ToolbarButton icon={Magnet} label="智能吸附" pressed={canvas.snapEnabled}
+            onClick={() => updateCanvasSettings({ snapEnabled: !canvas.snapEnabled })} />
+          <ToolbarButton icon={dark ? Sun : Moon} label={dark ? '切换到亮色主题' : '切换到暗色主题'}
+            onClick={() => updateCanvasSettings({ theme: dark ? 'light' : 'dark' })} />
+          <ToolbarButton icon={CircleHelp} label="快捷键说明" shortcut="?" onClick={() => setModalOpen('shortcut', true)} />
+          <Separator />
+          <ToolbarButton icon={PanelLeft} label="图层面板" pressed={leftOpen}
+            onClick={() => setPanelOpen('left', !leftOpen)} />
+          <ToolbarButton icon={PanelRight} label="属性面板" pressed={rightOpen}
+            onClick={() => setPanelOpen('right', !rightOpen)} />
+        </div>
+      </div>
+    </header>
+  );
+}
