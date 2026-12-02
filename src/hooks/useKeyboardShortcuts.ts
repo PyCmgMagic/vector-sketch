@@ -5,6 +5,7 @@ import { captureFragment, FRAGMENT_MIME, readClipboardContent, serializeFragment
 import { reorderSelection } from '../components/LayerPanel/layerOrder';
 import { insertImageFiles, transferredFiles } from '../components/Canvas/imageImport';
 import { useEditorStore } from '../store/useEditorStore';
+import { copySelectedStyle, pasteSelectedStyle } from '../store/useStyleClipboardStore';
 import { openSceneSearch } from '../store/useSceneSearchStore';
 
 interface KeyboardShortcutOptions {
@@ -176,7 +177,20 @@ export function useKeyboardShortcuts({
         return;
       }
 
-      if (input || state.editingElementId !== null || event.altKey) return;
+      if (input || state.editingElementId !== null) return;
+      if (command && event.altKey && !event.shiftKey && !modal && !state.contextMenu) {
+        // Use physical keys too: Option can change event.key on macOS.
+        const styleKey = event.code === 'KeyC' ? 'c' : event.code === 'KeyV' ? 'v' : key.toLowerCase();
+        if (styleKey === 'c' || styleKey === 'v') {
+          event.preventDefault();
+          if (!event.repeat && state.history.pendingSnapshot === null) {
+            if (styleKey === 'c') copySelectedStyle();
+            else pasteSelectedStyle();
+          }
+          return;
+        }
+      }
+      if (event.altKey) return;
       if (!command && key === '?' && (!modal || modal === 'shortcut')) {
         event.preventDefault();
         if (!event.repeat) state.setModalOpen('shortcut', !state.shortcutModalOpen);

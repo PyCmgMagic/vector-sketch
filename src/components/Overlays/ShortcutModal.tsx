@@ -161,6 +161,7 @@ export function ShortcutModal() {
         <ShortcutGroup title="编辑与剪贴板" icon={<Clipboard size={16} />} rows={[
           ['撤销', [mod, 'Z']], ['重做', [mod, 'Shift', 'Z'], [mod, 'Y']],
           ['复制', [mod, 'C']], ['粘贴（偏移 16 px）', [mod, 'V']],
+          ['复制样式', [mod, 'Alt', 'C']], ['粘贴样式', [mod, 'Alt', 'V']],
           ['复刻', [mod, 'D']], ['全选可见且未锁定的对象', [mod, 'A']],
           ['删除选中项', ['Delete'], ['Backspace']],
           ['取消绘制或清空选区，切回选择工具', ['Esc']],
@@ -176,6 +177,7 @@ export function ShortcutModal() {
         ]} />
         <ShortcutGroup title="文件与视图" icon={<PanelsTopLeft size={16} />} rows={[
           ['保存 JSON', [mod, 'S']], ['打开 JSON', [mod, 'O']],
+          ['查找画布内容', [mod, 'F']],
           ['适应画布', [mod, '0']], ['重置为 100%', [mod, '1']],
           ['临时抓手平移', ['Space']], ['快捷键面板', ['?']],
         ]} />
