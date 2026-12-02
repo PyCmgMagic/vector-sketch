@@ -27,7 +27,7 @@ function clearanceAtPorts(box: Obstacle, a: Point, b: Point): Obstacle | null {
 }
 
 // Traveling along a padded box edge is legal, crossing its interior is not.
-function crosses(box: Obstacle, a: Point, b: Point) {
+export function segmentCrossesObstacle(box: Obstacle, a: Point, b: Point) {
   if (a.x === b.x) return box.left < a.x && a.x < box.right
     && Math.max(a.y, b.y) > box.top && Math.min(a.y, b.y) < box.bottom;
   return box.top < a.y && a.y < box.bottom
@@ -35,10 +35,10 @@ function crosses(box: Obstacle, a: Point, b: Point) {
 }
 
 function blocksPath(box: Obstacle, path: Point[]) {
-  return path.some((p, i) => i > 0 && crosses(box, path[i - 1], p));
+  return path.some((p, i) => i > 0 && segmentCrossesObstacle(box, path[i - 1], p));
 }
 
-function compactPath(points: Point[]) {
+export function compactOrthogonalPath(points: Point[]) {
   const result: Point[] = [];
   for (const p of points) {
     const b = result.at(-1);
@@ -62,7 +62,7 @@ function exitPoint(port: Port, owner: Obstacle | undefined, obstacles: Obstacle[
   if (owner) distance = Math.max(distance, direction * (owner[direction > 0 ? far : near] - point[axis]));
   const exit = { ...point, [axis]: point[axis] + distance * direction };
   for (const obstacle of obstacles) {
-    if (crosses(obstacle, point, exit)) {
+    if (segmentCrossesObstacle(obstacle, point, exit)) {
       const edge = obstacle[direction > 0 ? near : far];
       if (direction * (edge - point[axis]) >= 0) exit[axis] = edge;
     }
@@ -132,7 +132,7 @@ function findChannel(start: Port, end: Port, boxes: Obstacle[]): Point[] | null 
         path.push({ x: xs[tail.x], y: ys[tail.y] });
       }
       path.push(start.point);
-      return compactPath(path.reverse());
+      return compactOrthogonalPath(path.reverse());
     }
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
       const x = step.x + dx, y = step.y + dy;
@@ -143,7 +143,7 @@ function findChannel(start: Port, end: Port, boxes: Obstacle[]): Point[] | null 
       const axis = dx === 0 ? 1 : 0;
       const cost = step.cost + distance(point, next) + (step.axis === 2 || step.axis === axis ? 0 : 12 * costUnit);
       const id = key(x, y, axis);
-      if (cost >= (costs.get(id) ?? Infinity) || boxes.some(box => crosses(box, point, next))) continue;
+      if (cost >= (costs.get(id) ?? Infinity) || boxes.some(box => segmentCrossesObstacle(box, point, next))) continue;
       costs.set(id, cost);
       push(queue, { x, y, axis, cost, rank: cost + distance(next, b), parent: step });
     }
@@ -166,7 +166,7 @@ function localDetour(start: Port, end: Port, blocker: Obstacle, obstacles: Obsta
   const sides = horizontal ? [blocker.top, blocker.bottom] : [blocker.left, blocker.right];
   sides.sort((u, v) => Math.round(Math.abs(u - a[cross]) * costUnit) - Math.round(Math.abs(v - a[cross]) * costUnit));
   for (const side of sides) {
-    const path = compactPath([start.point, a, point(near, a[cross]), point(near, side),
+    const path = compactOrthogonalPath([start.point, a, point(near, a[cross]), point(near, side),
       point(far, side), point(far, b[cross]), b, end.point]);
     if (!obstacles.some(box => blocksPath(box, path))) return path;
   }
