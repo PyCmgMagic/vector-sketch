@@ -4,6 +4,7 @@ import { getUnionBounds, worldToScreen } from '../../core/geometry/bounds';
 import type { CanvasElement, ColorPalette, ViewportState } from '../../core/model/types';
 import { COLOR_PALETTES } from '../../presets/palettes';
 import { useEditorStore } from '../../store/useEditorStore';
+import { executeEditorCommand } from '../../commands/editorCommands';
 import { textLayout } from './textLayout';
 
 interface FloatingActionBarProps {
@@ -31,15 +32,6 @@ function applySwatch(element: CanvasElement, swatch: ColorPalette['swatches'][nu
   if (element.type === 'freehand') return { ...element, style };
   const label = element.label ?? { ...textLayout(element).label, text: '' };
   return { ...element, style, label: { ...label, color: swatch.textColor } };
-}
-
-function bringToFront(elements: CanvasElement[]) {
-  const store = useEditorStore.getState();
-  const ownsTransaction = store.history.pendingSnapshot === null;
-  if (ownsTransaction) store.beginTransaction();
-  // Process in document order to preserve stacking within the selection.
-  for (const { id } of elements) store.reorderElement(id, 'front');
-  if (ownsTransaction) store.commitTransaction();
 }
 
 const clamp = (n: number, max: number) => Math.max(4, Math.min(max - 4, n));
@@ -116,11 +108,11 @@ export const FloatingActionBar = memo(function FloatingActionBar({
       </>}
       <Action label="柔和投影" icon={Blend} pressed={shadow}
         run={() => store.updateElements(selectedIds, el => ({ ...el, style: { ...el.style, shadow: !shadow } }))} />
-      <Action label="复刻" icon={CopyPlus} run={store.duplicateSelection} />
-      <Action label="置于顶层" icon={BringToFront} run={() => bringToFront(editable)} />
-      {canGroup && <Action label="成组" icon={Group} run={store.groupSelection} />}
-      {canUngroup && <Action label="解组" icon={Ungroup} run={store.ungroupSelection} />}
-      <Action label="删除" icon={Trash2} danger run={() => store.deleteElements()} />
+      <Action label="复刻" icon={CopyPlus} run={() => { executeEditorCommand('duplicate'); }} />
+      <Action label="置于顶层" icon={BringToFront} run={() => { executeEditorCommand('bring-front'); }} />
+      {canGroup && <Action label="成组" icon={Group} run={() => { executeEditorCommand('group'); }} />}
+      {canUngroup && <Action label="解组" icon={Ungroup} run={() => { executeEditorCommand('ungroup'); }} />}
+      <Action label="删除" icon={Trash2} danger run={() => { executeEditorCommand('delete'); }} />
     </div>
   );
 });

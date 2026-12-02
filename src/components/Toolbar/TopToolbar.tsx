@@ -1,18 +1,23 @@
 import {
-  ArrowUpRight, Blocks, Circle, CircleHelp, Diamond, FileOutput, FilePlus2, FolderOpen,
+  ArrowUpRight, Blocks, Circle, CircleHelp, Command, Diamond, FileOutput, FilePlus2, FolderOpen,
   Grid2X2, Hand, ImagePlus, Workflow, LayoutTemplate, Magnet, Moon, MousePointer2, PanelLeft,
   PanelRight, Pencil, PenTool, Redo2, Save, Slash, Square, Sun, Type, Undo2,
   type LucideIcon,
 } from 'lucide-react';
+import type { Ref } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { ToolType } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
+import { useCommandPaletteStore } from '../../store/useCommandPaletteStore';
+import { executeEditorCommand } from '../../commands/editorCommands';
 
 type ToolbarProps = {
   onRequestOpenFile: () => void;
   onRequestSaveFile: () => void;
   onInsertImage: () => void;
   onTogglePanel: (side: 'left' | 'right') => void;
+  onToggleCommands: () => void;
+  commandButtonRef: Ref<HTMLButtonElement>;
 };
 
 const drawingTools: ReadonlyArray<{
@@ -36,11 +41,15 @@ type ButtonProps = {
   onClick: () => void;
   pressed?: boolean;
   disabled?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
+  expanded?: boolean;
 };
 
-function ToolbarButton({ icon: Icon, label, shortcut, onClick, pressed, disabled }: ButtonProps) {
+function ToolbarButton({ icon: Icon, label, shortcut, onClick, pressed, disabled, buttonRef, expanded }: ButtonProps) {
   return (
-    <button type="button" aria-label={label} aria-pressed={pressed} disabled={disabled}
+    <button ref={buttonRef} type="button" aria-label={label} aria-pressed={pressed} disabled={disabled}
+      aria-expanded={expanded} aria-haspopup={expanded === undefined ? undefined : 'dialog'}
+      aria-controls={expanded === undefined ? undefined : 'editor-command-palette'}
       title={shortcut ? `${label} (${shortcut})` : label} onClick={onClick}
       className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-(--ink)/80 hover:bg-(--border) focus-visible:outline-2 focus-visible:outline-(--primary) focus-visible:outline-offset-[-2px] disabled:pointer-events-none disabled:opacity-30 aria-pressed:bg-(--primary)/15 aria-pressed:text-(--primary)">
       <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
@@ -81,8 +90,9 @@ function Separator() {
 }
 
 export function TopToolbar({
-  onRequestOpenFile, onRequestSaveFile, onInsertImage, onTogglePanel,
+  onRequestOpenFile, onRequestSaveFile, onInsertImage, onTogglePanel, onToggleCommands, commandButtonRef,
 }: ToolbarProps) {
+  const commandsOpen = useCommandPaletteStore(state => state.mounted && !state.closing);
   const { canvas, activeTool, canUndo, canRedo, leftOpen, rightOpen, libraryOpen } = useEditorStore(useShallow(state => ({
     canvas: state.document.canvas,
     activeTool: state.activeTool,
@@ -92,7 +102,7 @@ export function TopToolbar({
     rightOpen: state.rightPanelOpen,
     libraryOpen: state.leftPanelOpen && state.leftPanelTab === 'library',
   })));
-  const { undo, redo, setActiveTool, updateCanvasSettings, setModalOpen, setLeftPanelTab } = useEditorStore.getState();
+  const { setActiveTool, updateCanvasSettings, setModalOpen, setLeftPanelTab } = useEditorStore.getState();
   const dark = canvas.theme === 'dark';
 
   return (
@@ -127,8 +137,11 @@ export function TopToolbar({
           }} />
         </div>
         <div role="group" aria-label="工作区" className="flex items-center justify-self-end">
-          <ToolbarButton icon={Undo2} label="撤销" shortcut="Ctrl/⌘+Z" disabled={!canUndo} onClick={undo} />
-          <ToolbarButton icon={Redo2} label="重做" shortcut="Ctrl/⌘+Shift+Z" disabled={!canRedo} onClick={redo} />
+          <ToolbarButton icon={Command} label="命令菜单" shortcut="Ctrl/⌘+K" onClick={onToggleCommands}
+            buttonRef={commandButtonRef} expanded={commandsOpen} />
+          <Separator />
+          <ToolbarButton icon={Undo2} label="撤销" shortcut="Ctrl/⌘+Z" disabled={!canUndo} onClick={() => executeEditorCommand('undo')} />
+          <ToolbarButton icon={Redo2} label="重做" shortcut="Ctrl/⌘+Shift+Z" disabled={!canRedo} onClick={() => executeEditorCommand('redo')} />
           <Separator />
           <ToolbarButton icon={Grid2X2} label="网格" pressed={canvas.gridEnabled}
             onClick={() => updateCanvasSettings({ gridEnabled: !canvas.gridEnabled })} />

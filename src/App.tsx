@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { CanvasViewport } from './components/Canvas/CanvasViewport';
 import { insertImageFiles } from './components/Canvas/imageImport';
+import { CommandPalette } from './components/Commands/CommandPalette';
 import { InspectorPanel } from './components/Inspector/InspectorPanel';
 import { LayerPanel } from './components/LayerPanel/LayerPanel';
 import { ContextMenu } from './components/Overlays/ContextMenu';
@@ -13,6 +14,8 @@ import { readDocument, saveLocalDocument } from './components/Toolbar/documentFi
 import { TopToolbar } from './components/Toolbar/TopToolbar';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useEditorStore } from './store/useEditorStore';
+import { useCommandPaletteStore } from './store/useCommandPaletteStore';
+import { openSceneSearch } from './store/useSceneSearchStore';
 
 const compactScreen = '(max-width: 767px)';
 
@@ -43,6 +46,11 @@ export default function App() {
   const imageInput = useRef<HTMLInputElement>(null);
   const imageTarget = useRef<number>(0);
   const viewport = useRef<HTMLElement>(null);
+  const commandButton = useRef<HTMLButtonElement>(null);
+  const toggleCommands = useCallback(() => {
+    useEditorStore.getState().setContextMenu(null);
+    if (commandButton.current) useCommandPaletteStore.getState().toggle(commandButton.current);
+  }, []);
   const openFile = useCallback(() => fileInput.current?.click(), []);
   const openImages = () => {
     imageTarget.current = useEditorStore.getState().documentSession;
@@ -63,6 +71,24 @@ export default function App() {
     if (width && height) state.zoomToFit(width, height);
   }, [getCanvasSize]);
   useKeyboardShortcuts({ onOpen: openFile, onSave: saveLocalDocument, getCanvasSize });
+
+  useLayoutEffect(() => {
+    function commandShortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat
+          || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return;
+      const state = useEditorStore.getState();
+      if (state.exportModalOpen || state.templateModalOpen || state.mermaidModalOpen || state.shortcutModalOpen || state.contextMenu) return;
+      if (!useCommandPaletteStore.getState().mounted) {
+        const editing = (target: EventTarget | null) => target instanceof Element
+          && Boolean(target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-editor-popover]'));
+        if (state.editingElementId !== null || state.history.pendingSnapshot !== null
+            || editing(event.target) || editing(document.activeElement)) return;
+      }
+      event.preventDefault(); event.stopPropagation(); toggleCommands();
+    }
+    window.addEventListener('keydown', commandShortcut, true);
+    return () => window.removeEventListener('keydown', commandShortcut, true);
+  }, [toggleCommands]);
 
   useLayoutEffect(() => {
     const query = window.matchMedia(compactScreen);
@@ -100,7 +126,8 @@ export default function App() {
 
   return (
     <div data-theme={theme} className="flex h-dvh flex-col overflow-hidden bg-(--chrome) text-(--ink)">
-      <TopToolbar onRequestOpenFile={openFile} onRequestSaveFile={saveLocalDocument} onInsertImage={openImages} onTogglePanel={togglePanel} />
+      <TopToolbar onRequestOpenFile={openFile} onRequestSaveFile={saveLocalDocument} onInsertImage={openImages}
+        onTogglePanel={togglePanel} onToggleCommands={toggleCommands} commandButtonRef={commandButton} />
       <div className="editor-workspace relative flex min-h-0 flex-1">
         <LayerPanel />
         <main ref={viewport} aria-label="绘图工作区" className="relative min-w-0 flex-1">
@@ -127,6 +154,7 @@ export default function App() {
       <ExportModal />
       <TemplateModal onAfterLoad={fitContent} />
       <ContextMenu />
+      <CommandPalette onSearch={openSceneSearch} getCanvasSize={getCanvasSize} />
       <ShortcutModal />
       <ToastContainer />
     </div>

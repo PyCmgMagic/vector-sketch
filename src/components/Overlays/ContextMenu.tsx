@@ -8,7 +8,7 @@ import {
 import type { ContextMenuState } from '../../core/model/types';
 import { copyCanvasSelection, pasteCanvasClipboard } from '../../hooks/useKeyboardShortcuts';
 import { useEditorStore } from '../../store/useEditorStore';
-import { openSelectionExport } from './ExportModal';
+import { executeEditorCommand } from '../../commands/editorCommands';
 
 interface MenuCommand {
   label: string;
@@ -163,7 +163,7 @@ function OpenMenu({ menu }: { menu: ContextMenuState }) {
       [
         { label: '复制', icon: Copy, run: copyCanvasSelection },
         paste,
-        { label: '复刻', icon: CopyPlus, run: actions.duplicateSelection },
+        { label: '复刻', icon: CopyPlus, run: () => { executeEditorCommand('duplicate'); } },
       ],
       [
         { label: '置于顶层', icon: BringToFront, run: () => actions.reorderElement(target.id, 'front'), disabled: atTop },
@@ -178,13 +178,13 @@ function OpenMenu({ menu }: { menu: ContextMenuState }) {
           run: () => actions.updateElements(selectedIds, el => el.style.shadow === !allShadowed
             ? el : { ...el, style: { ...el.style, shadow: !allShadowed } }),
         },
-        { label: '成组', icon: Group, run: actions.groupSelection, disabled: editable.length < 2 },
-        { label: '解组', icon: Ungroup, run: actions.ungroupSelection, disabled: !selected.some(el => el.groupId !== null) },
+        { label: '成组', icon: Group, run: () => { executeEditorCommand('group'); }, disabled: editable.length < 2 },
+        { label: '解组', icon: Ungroup, run: () => { executeEditorCommand('ungroup'); }, disabled: !selected.some(el => el.groupId !== null) },
         { label: target.locked ? '解锁' : '锁定', icon: target.locked ? LockKeyholeOpen : LockKeyhole, run: () => actions.toggleElementLocked(target.id) },
       ],
       [
-        { label: '仅导出选中项', icon: Download, run: openSelectionExport },
-        { label: '删除', icon: Trash2, run: () => actions.deleteElements(), disabled: !editable.length, destructive: true },
+        { label: '仅导出选中项', icon: Download, run: () => { executeEditorCommand('export-selection'); } },
+        { label: '删除', icon: Trash2, run: () => { executeEditorCommand('delete'); }, disabled: !editable.length, destructive: true },
       ],
     ];
   } else {
@@ -192,8 +192,8 @@ function OpenMenu({ menu }: { menu: ContextMenuState }) {
       [paste, { label: '全选', icon: SquareDashed, run: actions.selectAll }],
       [
         { label: '重置为 100%', icon: Scan, run: () => actions.setViewport({ zoom: 1 }) },
-        { label: '切换网格', icon: Grid2X2, checked: canvas.gridEnabled, run: () => actions.updateCanvasSettings({ gridEnabled: !canvas.gridEnabled }) },
-        { label: '切换智能吸附', icon: Magnet, checked: canvas.snapEnabled, run: () => actions.updateCanvasSettings({ snapEnabled: !canvas.snapEnabled }) },
+        { label: '切换网格', icon: Grid2X2, checked: canvas.gridEnabled, run: () => { executeEditorCommand('toggle-grid'); } },
+        { label: '切换智能吸附', icon: Magnet, checked: canvas.snapEnabled, run: () => { executeEditorCommand('toggle-snap'); } },
       ],
       [{ label: '打开模板库', icon: LayoutTemplate, run: () => actions.setModalOpen('template', true) }],
     ];

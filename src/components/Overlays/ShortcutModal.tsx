@@ -178,6 +178,7 @@ export function ShortcutModal() {
         <ShortcutGroup title="文件与视图" icon={<PanelsTopLeft size={16} />} rows={[
           ['保存 JSON', [mod, 'S']], ['打开 JSON', [mod, 'O']],
           ['查找画布内容', [mod, 'F']],
+          ['命令菜单', [mod, 'K']],
           ['适应画布', [mod, '0']], ['重置为 100%', [mod, '1']],
           ['临时抓手平移', ['Space']], ['快捷键面板', ['?']],
         ]} />

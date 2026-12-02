@@ -2,10 +2,10 @@ import { useEffect } from 'react';
 import type { ToolType } from '../core/model/types';
 import { screenToWorld } from '../core/geometry/bounds';
 import { captureFragment, FRAGMENT_MIME, readClipboardContent, serializeFragment } from '../core/fragments/vectorFragment';
-import { reorderSelection } from '../components/LayerPanel/layerOrder';
+import { executeEditorCommand } from '../commands/editorCommands';
 import { insertImageFiles, transferredFiles } from '../components/Canvas/imageImport';
 import { useEditorStore } from '../store/useEditorStore';
-import { copySelectedStyle, pasteSelectedStyle } from '../store/useStyleClipboardStore';
+import { useCommandPaletteStore } from '../store/useCommandPaletteStore';
 import { openSceneSearch } from '../store/useSceneSearchStore';
 
 interface KeyboardShortcutOptions {
@@ -113,7 +113,7 @@ export function useKeyboardShortcuts({
 
     function copy(event: ClipboardEvent) {
       const state = useEditorStore.getState();
-      if (event.defaultPrevented || isEditing(event.target) || isEditing(document.activeElement)
+      if (event.defaultPrevented || useCommandPaletteStore.getState().mounted || isEditing(event.target) || isEditing(document.activeElement)
           || state.editingElementId !== null || state.exportModalOpen || state.templateModalOpen || state.mermaidModalOpen || state.shortcutModalOpen) return;
       if (!state.selectedIds.length || !event.clipboardData) return;
       try {
@@ -132,7 +132,7 @@ export function useKeyboardShortcuts({
 
     function paste(event: ClipboardEvent) {
       const state = useEditorStore.getState();
-      if (event.defaultPrevented || !event.clipboardData || isEditing(event.target) || isEditing(document.activeElement)
+      if (event.defaultPrevented || useCommandPaletteStore.getState().mounted || !event.clipboardData || isEditing(event.target) || isEditing(document.activeElement)
           || state.editingElementId !== null || state.exportModalOpen || state.templateModalOpen || state.mermaidModalOpen || state.shortcutModalOpen
           || state.contextMenu) return;
       const files = transferredFiles(event.clipboardData);
@@ -150,7 +150,7 @@ export function useKeyboardShortcuts({
     }
 
     function keydown(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || useCommandPaletteStore.getState().mounted) return;
       const state = useEditorStore.getState();
       const { key } = event;
       const command = event.metaKey || event.ctrlKey;
@@ -184,8 +184,7 @@ export function useKeyboardShortcuts({
         if (styleKey === 'c' || styleKey === 'v') {
           event.preventDefault();
           if (!event.repeat && state.history.pendingSnapshot === null) {
-            if (styleKey === 'c') copySelectedStyle();
-            else pasteSelectedStyle();
+            executeEditorCommand(styleKey === 'c' ? 'copy-style' : 'paste-style');
           }
           return;
         }
@@ -205,17 +204,15 @@ export function useKeyboardShortcuts({
         // prompts. Alternate-platform shortcuts use the same system clipboard.
         const nativeClipboard = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? event.metaKey : event.ctrlKey;
         if ((letter === 'v' || letter === 'c') && nativeClipboard) return;
+        const runCommand = (id: string) => { executeEditorCommand(id, { onSearch: openSceneSearch, getCanvasSize }); };
         const actions: Record<string, () => void> = {
-          f: openSceneSearch,
-          z: event.shiftKey ? state.redo : state.undo, y: state.redo,
-          c: copyCanvasSelection, v: () => { void pasteCanvasClipboard(); }, d: state.duplicateSelection,
-          a: state.selectAll, g: event.shiftKey ? state.ungroupSelection : state.groupSelection,
-          ']': () => reorderSelection('forward'), '[': () => reorderSelection('backward'),
+          f: () => runCommand('search-scene'),
+          z: () => runCommand(event.shiftKey ? 'redo' : 'undo'), y: () => runCommand('redo'),
+          c: copyCanvasSelection, v: () => { void pasteCanvasClipboard(); }, d: () => runCommand('duplicate'),
+          a: state.selectAll, g: () => runCommand(event.shiftKey ? 'ungroup' : 'group'),
+          ']': () => runCommand('bring-forward'), '[': () => runCommand('send-backward'),
           s: onSave, o: onOpen,
-          '0': () => {
-            const { width, height } = getCanvasSize();
-            state.zoomToFit(width, height);
-          },
+          '0': () => runCommand('fit-content'),
           '1': () => {
             const { width, height } = getCanvasSize();
             state.zoomByFactor(1 / state.viewport.zoom, { x: width / 2, y: height / 2 });
@@ -238,7 +235,7 @@ export function useKeyboardShortcuts({
       if (event.shiftKey) return;
       if (key === 'Delete' || key === 'Backspace') {
         event.preventDefault();
-        state.deleteElements();
+        executeEditorCommand('delete');
       } else if (key === ' ') {
         // Keep Space activation on keyboard-focused buttons and links.
         if (document.activeElement?.closest('button, a[href], [role="button"]')) return;
