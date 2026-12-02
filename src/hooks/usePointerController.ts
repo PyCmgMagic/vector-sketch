@@ -1,0 +1,469 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react';
+import { findNearestAnchor, isConnectableShape } from '../core/connectors/anchors';
+import {
+  boundsIntersect, getElementAABB, getElementCenter, getUnionBounds, normalizeRectBounds,
+  rotatePoint, screenToWorld,
+} from '../core/geometry/bounds';
+import { normalizeFreehandPoints } from '../core/geometry/path';
+import { computeResizedElement, computeRotationAngle, scaleFreehandPoints } from '../core/geometry/transform';
+import { createElement } from '../core/model/factory';
+import type {
+  AnchorPoint, Bounds, CanvasElement, ConnectableShapeElement, ConnectorElement, FreehandElement,
+  Point, ResizeHandle, ViewportState,
+} from '../core/model/types';
+import { computeDragSnap } from '../core/snap/snapEngine';
+import { useEditorStore } from '../store/useEditorStore';
+
+type SvgPointer = ReactPointerEvent<SVGSVGElement>;
+type SvgMouse = ReactMouseEvent<SVGSVGElement>;
+type Modifiers = Pick<SvgPointer, 'shiftKey' | 'altKey'>;
+type Endpoint = 'start' | 'end';
+type GestureData =
+  | { mode: 'panning'; viewport: ViewportState }
+  | { mode: 'drawing'; origin: ConnectableShapeElement | FreehandElement; points: Point[] }
+  | { mode: 'connecting'; origin: ConnectorElement; endpoint: Endpoint; existing: boolean }
+  | { mode: 'marquee'; previousIds: string[]; additive: boolean }
+  | { mode: 'dragging'; bounds: Bounds; others: CanvasElement[]; applied: Point; clickTarget: string | null }
+  | { mode: 'resizing'; origin: CanvasElement; handle: ResizeHandle }
+  | { mode: 'rotating'; origin: CanvasElement; angleOffset: number };
+
+type Gesture = GestureData & {
+  pointerId: number;
+  startScreen: Point;
+  start: Point;
+  moved: boolean;
+  ownsTransaction: boolean;
+};
+type PointerMode = Gesture['mode'] | 'idle' | 'editing-text';
+
+const state = useEditorStore.getState;
+const duringGesture = { recordHistory: false };
+const handles: readonly string[] = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];
+const isHandle = (name: string | null): name is ResizeHandle => name !== null && handles.includes(name);
+const isConnector = (el: CanvasElement): el is ConnectorElement => el.type === 'line' || el.type === 'arrow';
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const binding = (p: AnchorPoint | null) => p && { elementId: p.elementId, side: p.side };
+const coordinates = ({ x, y }: Point) => ({ x, y });
+
+function screenPoint(svg: SVGSVGElement, event: Pick<MouseEvent, 'clientX' | 'clientY'>): Point {
+  const rect = svg.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+}
+
+function targetElement(target: EventTarget | null) {
+  const id = target instanceof Element ? target.closest('[data-element-id]')?.getAttribute('data-element-id') : null;
+  return state().document.elements.find(el => el.id === id && el.visible);
+}
+
+function nearestAnchor(point: Point, suppress: boolean) {
+  const { document, viewport } = state();
+  return suppress || !document.canvas.snapEnabled
+    ? null : findNearestAnchor(point, document.elements, 10 / viewport.zoom);
+}
+
+function showAnchor(anchor: AnchorPoint | null) {
+  const { hoveredAnchor, setHoveredAnchor } = state();
+  if (hoveredAnchor?.elementId !== anchor?.elementId || hoveredAnchor?.side !== anchor?.side
+    || hoveredAnchor?.x !== anchor?.x || hoveredAnchor?.y !== anchor?.y) {
+    setHoveredAnchor(anchor);
+  }
+}
+
+function snapDirection(fixed: Point, pointer: Point): Point {
+  const angle = Math.round(Math.atan2(pointer.y - fixed.y, pointer.x - fixed.x) / (Math.PI / 4)) * Math.PI / 4;
+  const length = distance(fixed, pointer);
+  return { x: fixed.x + length * Math.cos(angle), y: fixed.y + length * Math.sin(angle) };
+}
+
+function drawElement(
+  gesture: Gesture & { mode: 'drawing' }, world: Point, modifiers: Modifiers, final: boolean,
+): CanvasElement {
+  const { origin, points, start } = gesture;
+  if (origin.type !== 'freehand') {
+    return { ...origin, ...normalizeRectBounds(start, world, {
+      keepSquare: modifiers.shiftKey, fromCenter: modifiers.altKey,
+    }) };
+  }
+  const gap = distance(points[points.length - 1], world) * state().viewport.zoom;
+  if (gap >= 2 || (final && gap > 0)) points.push(world);
+  if (final) return { ...origin, ...normalizeFreehandPoints(points) };
+  // Keep the live path in world space. Normalize and simplify just once, on release.
+  return { ...origin, x: 0, y: 0, points: points.slice() };
+}
+
+function connectElement(gesture: Gesture & { mode: 'connecting' }, world: Point, modifiers: Modifiers) {
+  const { origin, endpoint, existing, start } = gesture;
+  const anchor = nearestAnchor(world, modifiers.altKey);
+  showAnchor(anchor);
+  const fixed = endpoint === 'start' ? origin.endPoint : origin.startPoint;
+  const pivot = !existing && modifiers.altKey ? start : fixed;
+  const point = anchor ? coordinates(anchor) : modifiers.shiftKey ? snapDirection(pivot, world) : world;
+  if (endpoint === 'start') return { ...origin, startPoint: point, startBinding: binding(anchor) };
+  if (!existing && modifiers.altKey) {
+    const reflected = { x: 2 * start.x - point.x, y: 2 * start.y - point.y };
+    return { ...origin, startPoint: reflected, endPoint: point, startBinding: null, endBinding: null };
+  }
+  return { ...origin, endPoint: point, endBinding: binding(anchor) };
+}
+
+function connectorBox(el: ConnectorElement) {
+  return { ...getElementAABB(el), rotation: 0 };
+}
+
+function transformedEndpoints(origin: ConnectorElement, start: Point, end: Point): ConnectorElement {
+  return {
+    ...origin, rotation: 0, startPoint: start, endPoint: end,
+    startBinding: distance(start, origin.startPoint) < 1e-8 ? origin.startBinding : null,
+    endBinding: distance(end, origin.endPoint) < 1e-8 ? origin.endBinding : null,
+  };
+}
+
+function resizeElement(origin: CanvasElement, handle: ResizeHandle, delta: Point, keepAspect: boolean) {
+  const before = isConnector(origin) ? connectorBox(origin) : origin;
+  const box = computeResizedElement(before, handle, delta, { keepAspect });
+  if (isConnector(origin)) {
+    function map(point: Point, end: number) {
+      return {
+        x: box.x + box.width * (before.width ? (point.x - before.x) / before.width : end),
+        y: box.y + box.height * (before.height ? (point.y - before.y) / before.height : end),
+      };
+    }
+    return transformedEndpoints(origin, map(origin.startPoint, 0), map(origin.endPoint, 1));
+  }
+  if (origin.type === 'freehand') {
+    return { ...origin, ...box, points: scaleFreehandPoints(
+      origin.points, origin.width, origin.height, box.width, box.height,
+    ) };
+  }
+  return { ...origin, ...box };
+}
+
+function marqueeSelection(box: Bounds, previousIds: string[]) {
+  const elements = state().document.elements.filter(el => el.visible && !el.locked);
+  const hits = elements.filter(el => boundsIntersect(box, getElementAABB(el)));
+  const groups = new Set(hits.flatMap(el => el.groupId ? [el.groupId] : []));
+  const ids = new Set([...previousIds, ...hits.map(el => el.id)]);
+  for (const el of elements) if (el.groupId && groups.has(el.groupId)) ids.add(el.id);
+  state().setSelectedIds([...ids]);
+}
+
+function transactional(g: Gesture) {
+  return g.mode === 'dragging' || g.mode === 'rotating' || g.mode === 'resizing'
+    || (g.mode === 'connecting' && g.existing);
+}
+
+export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
+  const activeTool = useEditorStore(s => s.activeTool);
+  const editing = useEditorStore(s => s.editingElementId !== null);
+  const viewport = useEditorStore(s => s.viewport);
+  const active = useRef<Gesture | null>(null);
+  const space = useRef(false);
+  const [spaceDown, setSpaceDown] = useState(false);
+  const [gestureMode, setGestureMode] = useState<PointerMode>('idle');
+  const [draft, setDraft] = useState<CanvasElement | null>(null);
+  const [marquee, setMarquee] = useState<Bounds | null>(null);
+  const [screen, setScreen] = useState<Point | null>(null);
+  const [rotationAngle, setRotationAngle] = useState<number | null>(null);
+
+  const finish = useCallback((cancel: boolean) => {
+    const g = active.current;
+    if (!g) return;
+    active.current = null;
+    const store = state();
+    if (g.ownsTransaction && store.history.pendingSnapshot !== null) {
+      if (cancel) store.cancelTransaction();
+      else store.commitTransaction();
+    }
+    if (cancel && g.mode === 'marquee') store.setSelectedIds(g.previousIds);
+    if (cancel && g.mode === 'panning') store.setViewport(g.viewport);
+    if (store.activeGuides.length) store.setActiveGuides([]);
+    showAnchor(null);
+    const svg = svgRef.current;
+    if (svg?.hasPointerCapture(g.pointerId)) svg.releasePointerCapture(g.pointerId);
+    setDraft(null);
+    setMarquee(null);
+    setRotationAngle(null);
+    setGestureMode('idle');
+  }, [svgRef]);
+
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    function wheel(event: WheelEvent) {
+      if (!svg) return;
+      event.preventDefault();
+      if (active.current) return;
+      const screen = screenPoint(svg, event);
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? svg.clientHeight : 1;
+      const delta = Math.max(-500, Math.min(500, event.deltaY * unit));
+      state().zoomByFactor(Math.exp(-delta * 0.002), screen);
+      setScreen(screen);
+    }
+    function keydown(event: KeyboardEvent) {
+      if (event.target instanceof Element &&
+        event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"]')) return;
+      if (event.code === 'Space' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (event.target instanceof Element && event.target.closest('button,a[href]') && !svg?.matches(':hover')) return;
+        space.current = true;
+        setSpaceDown(true);
+        if (svg?.matches(':hover,:focus')) event.preventDefault();
+      } else if (event.key === 'Escape' && active.current) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        finish(true);
+        state().setActiveTool('select');
+      }
+    }
+    function releaseSpace() {
+      space.current = false;
+      setSpaceDown(false);
+    }
+    function keyup(event: KeyboardEvent) {
+      if (event.code === 'Space') releaseSpace();
+    }
+    function blur() {
+      releaseSpace();
+      finish(true);
+      showAnchor(null);
+    }
+    svg.addEventListener('wheel', wheel, { passive: false });
+    window.addEventListener('keydown', keydown, true);
+    window.addEventListener('keyup', keyup, true);
+    window.addEventListener('blur', blur);
+    const unsubscribe = useEditorStore.subscribe((next, previous) => {
+      // An undo/redo or document replacement can supersede a captured pointer.
+      if ((active.current?.ownsTransaction && !next.history.pendingSnapshot)
+        || (next.history !== previous.history && next.viewport !== previous.viewport)) {
+        finish(false);
+        showAnchor(null);
+      } else if (next.activeTool !== previous.activeTool) {
+        finish(true);
+        showAnchor(null);
+      }
+    });
+    return () => {
+      unsubscribe();
+      svg.removeEventListener('wheel', wheel);
+      window.removeEventListener('keydown', keydown, true);
+      window.removeEventListener('keyup', keyup, true);
+      window.removeEventListener('blur', blur);
+      finish(true);
+      showAnchor(null);
+    };
+  }, [svgRef, finish]);
+
+  function onPointerDown(e: SvgPointer) {
+    if (active.current || (e.button !== 0 && e.button !== 1)) return;
+    e.preventDefault();
+    // Blur commits the textarea synchronously, before the next history transaction.
+    e.currentTarget.focus({ preventScroll: true });
+    const store = state();
+    const local = screenPoint(e.currentTarget, e);
+    const start = screenToWorld(local, store.viewport);
+    setScreen(local);
+    store.setContextMenu(null);
+    const target = targetElement(e.target);
+    const tool = store.activeTool;
+    function begin(data: GestureData) {
+      active.current = { ...data, pointerId: e.pointerId, startScreen: local, start, moved: false, ownsTransaction: false };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setGestureMode(data.mode);
+    }
+    if (e.button === 1 || tool === 'hand' || space.current) {
+      begin({ mode: 'panning', viewport: store.viewport });
+      return;
+    }
+    if (tool === 'text') {
+      const editable = target && !target.locked && (target.type === 'text' || isConnectableShape(target));
+      const element = editable ? target : createElement('text', start);
+      if (!editable) store.addElement(element);
+      else store.selectElementWithGroup(element.id, { bypassGroup: true });
+      store.setActiveTool('select');
+      store.setEditingElementId(element.id);
+      return;
+    }
+    if (tool !== 'select') {
+      const origin = createElement(tool, { ...start, width: 0, height: 0 });
+      if (isConnector(origin)) {
+        const anchor = nearestAnchor(start, e.altKey);
+        const point = anchor ? coordinates(anchor) : start;
+        begin({ mode: 'connecting', endpoint: 'end', existing: false, origin: {
+          ...origin, startPoint: point, endPoint: point, startBinding: binding(anchor),
+        } });
+        showAnchor(anchor);
+      } else if (origin.type === 'freehand' || isConnectableShape(origin)) {
+        begin({ mode: 'drawing', origin, points: [start] });
+      }
+      return;
+    }
+    const handle = e.target instanceof Element ? e.target.closest('[data-handle]')?.getAttribute('data-handle') : null;
+    if (handle && store.selectedIds.length === 1) {
+      const origin = store.document.elements.find(el => el.id === store.selectedIds[0] && el.visible && !el.locked);
+      if (!origin) return;
+      if ((handle === 'start' || handle === 'end') && isConnector(origin)) {
+        begin({ mode: 'connecting', origin, endpoint: handle, existing: true });
+      } else if (handle === 'rotate') {
+        const box = isConnector(origin) ? connectorBox(origin) : origin;
+        begin({ mode: 'rotating', origin, angleOffset: box.rotation - computeRotationAngle(getElementCenter(box), start) });
+        setRotationAngle(box.rotation);
+      } else if (isHandle(handle)) begin({ mode: 'resizing', origin, handle });
+      return;
+    }
+    if (!target) {
+      begin({ mode: 'marquee', previousIds: store.selectedIds, additive: e.shiftKey });
+      if (!e.shiftKey) store.clearSelection();
+      return;
+    }
+    if (!store.selectedIds.includes(target.id) || e.shiftKey) {
+      store.selectElementWithGroup(target.id, { additive: e.shiftKey });
+    }
+    if (target.locked) return;
+    const selected = new Set(state().selectedIds);
+    const elements = store.document.elements;
+    const bounds = getUnionBounds(elements.filter(el => selected.has(el.id) && !el.locked && el.visible));
+    if (bounds) begin({
+      mode: 'dragging', bounds, applied: { x: 0, y: 0 },
+      clickTarget: !e.shiftKey && store.selectedIds.length > 1 && store.selectedIds.includes(target.id)
+        ? target.id : null,
+      others: elements.filter(el => !selected.has(el.id) && !(isConnector(el)
+        && (selected.has(el.startBinding?.elementId ?? '') || selected.has(el.endBinding?.elementId ?? '')))),
+    });
+  }
+
+  function update(e: SvgPointer, final: boolean) {
+    const g = active.current;
+    if (g && g.pointerId !== e.pointerId) return;
+    const store = state();
+    const local = screenPoint(e.currentTarget, e);
+    const world = screenToWorld(local, store.viewport);
+    setScreen(local);
+    if (!g) {
+      const connecting = store.activeTool === 'line' || store.activeTool === 'arrow';
+      showAnchor(connecting ? nearestAnchor(world, e.altKey) : null);
+      return;
+    }
+    const travel = distance(g.startScreen, local);
+    const creating = g.mode === 'drawing' || (g.mode === 'connecting' && !g.existing);
+    g.moved ||= travel > (creating || g.mode === 'dragging' || g.mode === 'marquee' ? 3 : 0);
+    if (g.mode === 'panning') {
+      store.setViewport({
+        panX: g.viewport.panX + local.x - g.startScreen.x, panY: g.viewport.panY + local.y - g.startScreen.y,
+      });
+      return;
+    }
+    if (!g.moved) return;
+    if (transactional(g) && !g.ownsTransaction && !store.history.pendingSnapshot) {
+      g.ownsTransaction = true;
+      store.beginTransaction();
+    }
+    const delta = { x: world.x - g.start.x, y: world.y - g.start.y };
+    switch (g.mode) {
+      case 'drawing': {
+        const next = drawElement(g, world, e, final);
+        if (!final) setDraft(next);
+        else if (next.type === 'freehand' ? (next.width > 0 || next.height > 0)
+          : travel > 3 && next.width > 0 && next.height > 0) store.addElement(next);
+        break;
+      }
+      case 'connecting': {
+        const next = connectElement(g, world, e);
+        if (g.existing) store.updateElements([next.id], () => next, duringGesture);
+        else if (!final) setDraft(next);
+        else if (travel > 3 && distance(next.startPoint, next.endPoint) > 0) store.addElement(next);
+        break;
+      }
+      case 'marquee': {
+        const box = normalizeRectBounds(g.start, world);
+        setMarquee(box);
+        if (final) marqueeSelection(box, g.additive ? g.previousIds : []);
+        break;
+      }
+      case 'dragging': {
+        const canvas = store.document.canvas;
+        const snap = canvas.snapEnabled && !e.altKey;
+        const result = computeDragSnap(g.bounds, delta, g.others, {
+          zoom: store.viewport.zoom, gridSize: canvas.gridSize, gridEnabled: canvas.gridEnabled && snap, snapEnabled: snap,
+        });
+        store.moveSelection(result.dx - g.applied.x, result.dy - g.applied.y, duringGesture);
+        store.setActiveGuides(result.guides);
+        g.applied = { x: result.dx, y: result.dy };
+        break;
+      }
+      case 'resizing': {
+        const next = resizeElement(g.origin, g.handle, delta, e.shiftKey);
+        store.updateElements([next.id], () => next, duringGesture);
+        break;
+      }
+      case 'rotating': {
+        const box = isConnector(g.origin) ? connectorBox(g.origin) : g.origin;
+        const center = getElementCenter(box);
+        const corrected = rotatePoint(world, center, g.angleOffset);
+        const angle = computeRotationAngle(center, corrected, { snapDeg: e.shiftKey ? 15 : undefined });
+        const origin = g.origin;
+        const next = isConnector(origin)
+          ? transformedEndpoints(origin, rotatePoint(origin.startPoint, center, angle), rotatePoint(origin.endPoint, center, angle))
+          : { ...origin, rotation: angle };
+        store.updateElements([next.id], () => next, duringGesture);
+        setRotationAngle(angle);
+        break;
+      }
+    }
+  }
+
+  function onPointerUp(e: SvgPointer) {
+    const g = active.current;
+    if (!g || g.pointerId !== e.pointerId) return;
+    update(e, true);
+    if (g.mode === 'dragging' && !g.moved && g.clickTarget) state().selectElementWithGroup(g.clickTarget);
+    finish(false);
+  }
+
+  function onCancel(e: SvgPointer) {
+    if (active.current?.pointerId === e.pointerId) finish(true);
+  }
+
+  function onDoubleClick(e: SvgMouse) {
+    const store = state();
+    if (store.activeTool !== 'select' || space.current || active.current) return;
+    // Capture makes the SVG root the click target on some browsers.
+    const el = targetElement(e.target) ?? targetElement(document.elementFromPoint(e.clientX, e.clientY));
+    if (!el || el.locked) return;
+    e.preventDefault();
+    store.selectElementWithGroup(el.id, { bypassGroup: true });
+    if (el.type === 'text' || isConnectableShape(el)) store.setEditingElementId(el.id);
+  }
+
+  function onContextMenu(e: SvgMouse) {
+    e.preventDefault();
+    if (active.current) finish(true);
+    const store = state();
+    const target = targetElement(e.target);
+    if (target && !store.selectedIds.includes(target.id)) store.selectElementWithGroup(target.id);
+    const local = screenPoint(e.currentTarget, e);
+    setScreen(local);
+    store.setContextMenu({ screenX: e.clientX, screenY: e.clientY,
+      worldPoint: screenToWorld(local, store.viewport), targetElementId: target?.id ?? null });
+  }
+
+  const mode: PointerMode = editing ? 'editing-text' : gestureMode;
+  const cursor = mode === 'panning' ? 'grabbing' : activeTool === 'hand' || spaceDown ? 'grab'
+    : mode === 'dragging' ? 'move' : activeTool === 'text' ? 'text' : activeTool === 'select' ? 'default' : 'crosshair';
+  return {
+    mode, draft, marquee, rotationAngle, worldPoint: screen && screenToWorld(screen, viewport), cursor,
+    handlers: {
+      onPointerDown, onPointerMove: (e: SvgPointer) => update(e, false), onPointerUp,
+      onPointerCancel: onCancel,
+      onLostPointerCapture: (e: SvgPointer) => {
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) onCancel(e);
+      },
+      onDoubleClick, onContextMenu,
+      onPointerLeave: () => {
+        if (!active.current) {
+          setScreen(null);
+          showAnchor(null);
+        }
+      },
+    },
+  };
+}

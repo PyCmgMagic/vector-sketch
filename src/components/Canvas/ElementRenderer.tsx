@@ -1,0 +1,146 @@
+import { memo } from 'react';
+import type { ReactNode } from 'react';
+import { computeConnectorPathPoints, pointsToPolylineSvgPath } from '../../core/connectors/router';
+import { getElementCenter } from '../../core/geometry/bounds';
+import { pointsToSmoothSvgPath } from '../../core/geometry/path';
+import { FONT_FAMILY_STACKS } from '../../core/io/exportSvg';
+import type { ArrowHead, CanvasElement } from '../../core/model/types';
+import { LINE_HEIGHT, textLayout } from './textLayout';
+import type { EditableElement } from './textLayout';
+
+// Imported colors are paint values, never external SVG paint servers.
+function paint(value: string) {
+  const color = value.trim();
+  return /^(?:#[\da-f]{3,8}|[a-z]+|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([a-z\d%.,+\s/-]*\))$/i.test(color)
+    ? color : 'none';
+}
+
+function markerId(prefix: string, head: ArrowHead, color: string) {
+  const encoded = Array.from(color.toLowerCase(), char => char.charCodeAt(0).toString(16)).join('-');
+  return `${prefix}-${head}-${encoded}`;
+}
+
+interface MarkerProps {
+  prefix: string;
+  elements: CanvasElement[];
+  draft?: CanvasElement | null;
+}
+
+export const ConnectorMarkerDefs = memo(function ConnectorMarkerDefs({ prefix, elements, draft }: MarkerProps) {
+  const markers = new Map<string, ReactNode>();
+  function collect(element: CanvasElement) {
+    if (!element.visible || (element.type !== 'arrow' && element.type !== 'line')) return;
+    const color = paint(element.style.stroke);
+    for (const head of [element.startHead, element.endHead]) {
+      if (head === 'none') continue;
+      const id = markerId(prefix, head, color);
+      if (markers.has(id)) continue;
+      const arrow = head === 'arrow';
+      markers.set(id, (
+        <marker key={id} id={id} refX={0} refY={0} markerUnits="strokeWidth" orient="auto-start-reverse"
+          viewBox={arrow ? '-8 -3 8 6' : '-2 -2 4 4'} markerWidth={arrow ? 8 : 4} markerHeight={arrow ? 6 : 4}>
+          {arrow ? <path d="M -8 -3 L 0 0 L -8 3 Z" fill={color} /> : <circle r={2} fill={color} />}
+        </marker>
+      ));
+    }
+  }
+  elements.forEach(collect);
+  if (draft) collect(draft);
+  return <defs>{Array.from(markers.values())}</defs>;
+});
+
+function ElementText({ element }: { element: EditableElement }) {
+  const { label, align, anchor, weight } = textLayout(element);
+  const lines = label.text.split(/\r\n?|\n/);
+  const x = element.x + element.width * anchor;
+  const firstY = element.type === 'text' ? element.y + label.fontSize / 2
+    : element.y + (element.height - (lines.length - 1) * label.fontSize * LINE_HEIGHT) / 2;
+  return (
+    <text x={x} y={firstY} dominantBaseline="central" xmlSpace="preserve" style={{ whiteSpace: 'pre' }}
+      textAnchor={align === 'left' ? 'start' : align === 'right' ? 'end' : 'middle'}
+      fontFamily={FONT_FAMILY_STACKS[label.fontFamily]} fontSize={label.fontSize} fontWeight={weight}
+      fill={paint(label.color)} stroke="none">
+      {lines.map((line, index) => <tspan key={index} x={x} dy={index ? `${LINE_HEIGHT}em` : 0}>{line || ' '}</tspan>)}
+    </text>
+  );
+}
+
+interface ElementProps {
+  element: CanvasElement;
+  elements: CanvasElement[];
+  markerPrefix: string;
+  zoom: number;
+  editing?: boolean;
+}
+
+export const ElementRenderer = memo(function ElementRenderer({ element, elements, markerPrefix, zoom, editing }: ElementProps) {
+  if (!element.visible) return null;
+  const { x, y, width, height, style } = element;
+  const { x: cx, y: cy } = getElementCenter(element);
+  const stroke = paint(style.stroke);
+  const dash = style.strokeDash === 'dashed' ? `${4 * style.strokeWidth} ${2 * style.strokeWidth}`
+    : style.strokeDash === 'dotted' ? `0 ${2 * style.strokeWidth}` : undefined;
+  let body: ReactNode;
+  let transform = element.rotation ? `rotate(${element.rotation} ${cx} ${cy})` : undefined;
+  switch (element.type) {
+    case 'rect':
+      body = <rect x={x} y={y} width={width} height={height} rx={Math.min(element.cornerRadius, width / 2, height / 2)} pointerEvents="all" />;
+      break;
+    case 'ellipse':
+      body = <ellipse cx={cx} cy={cy} rx={width / 2} ry={height / 2} pointerEvents="all" />;
+      break;
+    case 'diamond':
+      body = <polygon points={`${cx},${y} ${x + width},${cy} ${cx},${y + height} ${x},${cy}`} pointerEvents="all" />;
+      break;
+    case 'text':
+      body = <>
+        <rect x={x} y={y} width={width} height={height} fill="transparent" stroke="none" />
+        {!editing && <ElementText element={element} />}
+      </>;
+      break;
+    case 'freehand':
+    case 'arrow':
+    case 'line': {
+      let path: string;
+      let start: string | undefined;
+      let end: string | undefined;
+      if (element.type === 'freehand') {
+        path = pointsToSmoothSvgPath(element.points);
+        transform = `${transform ?? ''} translate(${x} ${y})`.trim();
+      } else {
+        transform = undefined; // Routed vertices already have world coordinates.
+        path = pointsToPolylineSvgPath(computeConnectorPathPoints(element, elements));
+        if (element.startHead !== 'none') start = `url(#${markerId(markerPrefix, element.startHead, stroke)})`;
+        if (element.endHead !== 'none') end = `url(#${markerId(markerPrefix, element.endHead, stroke)})`;
+      }
+      body = <>
+        <path d={path} fill="none" stroke="transparent" strokeDasharray="none" pointerEvents="stroke"
+          strokeWidth={Math.max(style.strokeWidth, 12 / zoom)} />
+        <path d={path} fill="none" markerStart={start} markerEnd={end} />
+      </>;
+      break;
+    }
+  }
+  return (
+    <g data-element-id={element.id} aria-label={element.name} transform={transform} opacity={style.opacity}
+      fill={paint(style.fill)} stroke={stroke} strokeWidth={style.strokeWidth}
+      strokeDasharray={dash} strokeLinejoin="round" strokeLinecap="round">
+      {body}
+      {!editing && 'label' in element && element.label && <ElementText element={element} />}
+    </g>
+  );
+}, (previous, next) => {
+  if (previous.element !== next.element || previous.editing !== next.editing) return false;
+  // Only open paths depend on screen-space hit tolerance, and only routed
+  // connectors can change when another element moves.
+  switch (next.element.type) {
+    case 'line':
+    case 'arrow':
+      return previous.elements === next.elements && previous.zoom === next.zoom
+        && previous.markerPrefix === next.markerPrefix;
+    case 'freehand':
+      return previous.zoom === next.zoom;
+    default:
+      return true;
+  }
+});
