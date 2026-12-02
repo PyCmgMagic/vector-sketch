@@ -100,6 +100,8 @@ pnpm test
 pnpm build
 ```
 
+Windows Server 2025 全新环境已按上述命令完成安装、386 项测试和生产构建，开发服务返回 HTTP 200。[复现记录](https://github.com/PyCmgMagic/vector-sketch/actions/runs/46897640783)
+
 **浏览器复验**　从空白文档执行第 3 节的操作。成组后撤销、重做各一次，核对图层树。分别下载 SVG 和 2× PNG，打开文件核对文字、连线与尺寸。切换暗色后保存项目，新建文档，再打开刚保存的 JSON，检查主题、组关系和锚点。加载模板后检查全图是否居中可见，查看开发者工具 Console 有无错误。也可运行项目随附的浏览器验收脚本，具体命令与实测数据见开发文档。[验收脚本](scripts/acceptance.cjs) · [开发文档](docs/DEVELOPMENT.md) · [生产构建拖动性能实测](docs/performance.md)
 
 ## 6. 第三方资源来源与开源许可证声明
