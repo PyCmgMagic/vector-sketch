@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { Clipboard, Download, LoaderCircle } from 'lucide-react';
 import { copyPngToClipboard, copySvgToClipboard, svgStringToPngBlob } from '../../core/io/exportPng';
 import { generateCleanSvg } from '../../core/io/exportSvg';
@@ -32,27 +32,54 @@ function OptionField<T extends string | number>({ legend, options, value, onChan
   value: T;
   onChange: (value: T) => void;
 }) {
-  const name = useId();
+  const labelId = useId();
+  function navigate(event: KeyboardEvent<HTMLDivElement>) {
+    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')];
+    const current = buttons.findIndex(button => button === event.target);
+    if (current < 0) return;
+    let next: number;
+    switch (event.key) {
+      case 'ArrowLeft':
+      case 'ArrowUp': next = (current + buttons.length - 1) % buttons.length; break;
+      case 'ArrowRight':
+      case 'ArrowDown': next = (current + 1) % buttons.length; break;
+      case 'Home': next = 0; break;
+      case 'End': next = buttons.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    buttons[next].focus();
+    buttons[next].click();
+  }
+
   return (
-    <fieldset className="min-w-0">
-      <legend className="mb-2 text-sm font-semibold">{legend}</legend>
-      <div className="flex gap-1 rounded-lg border border-(--border) bg-(--chrome) p-1">
+    <div className="min-w-0">
+      <div id={labelId} className="mb-2 text-sm font-semibold">{legend}</div>
+      <div role="radiogroup" aria-labelledby={labelId} onKeyDown={navigate}
+        className="flex gap-1 rounded-lg border border-(--border) bg-(--chrome) p-1">
         {options.map(option => (
-          <label key={option.value} className="min-w-0 flex-1">
-            <input className="peer sr-only" type="radio" name={name}
-              checked={value === option.value} disabled={option.disabled}
-              value={option.value} onChange={() => onChange(option.value)} />
-            <span className="flex h-full min-h-8 cursor-pointer items-center justify-center rounded-md border border-transparent px-1 py-1.5 text-center text-xs font-medium transition-colors hover:bg-(--surface) peer-checked:border-(--border) peer-checked:bg-(--surface) peer-checked:font-semibold peer-checked:text-(--primary) peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:outline-(--primary) peer-disabled:cursor-not-allowed peer-disabled:opacity-45 motion-reduce:transition-none">
-              {option.label}
-            </span>
-          </label>
+          <button key={option.value} type="button" role="radio" aria-checked={value === option.value}
+            tabIndex={value === option.value ? 0 : -1} disabled={option.disabled}
+            onClick={() => onChange(option.value)}
+            className="min-h-8 min-w-0 flex-1 rounded-md border border-transparent px-1 py-1.5 text-center text-xs font-medium transition-colors hover:bg-(--surface) aria-checked:border-(--border) aria-checked:bg-(--surface) aria-checked:font-semibold aria-checked:text-(--primary) aria-checked:shadow-sm focus-visible:outline-2 focus-visible:outline-(--primary) disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none">
+            {option.label}
+          </button>
         ))}
       </div>
-    </fieldset>
+    </div>
   );
 }
 
 type Raster = { svg: string; scale: ExportOptions['scale']; result: Blob | Error };
+
+function filterFilename(value: string) {
+  return value.replace(/[<>:"/\\|?*\p{Cc}]/gu, '');
+}
+
+function filenameForDownload(value: string) {
+  const base = value.trim().replace(/[. ]+$/u, '') || '未命名示意图';
+  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(base) ? '_' + base : base;
+}
 
 function ExportForm() {
   const doc = useEditorStore(state => state.document);
@@ -60,6 +87,8 @@ function ExportForm() {
   const setModalOpen = useEditorStore(state => state.setModalOpen);
   const pushToast = useEditorStore(state => state.pushToast);
   const [format, setFormat] = useState<ExportOptions['format']>('svg');
+  const [filenameInput, setFilenameInput] = useState(() => filenameForDownload(filterFilename(doc.name)));
+  const filename = filenameForDownload(filenameInput);
   const [scope, setScope] = useState<ExportOptions['scope']>(initialScope);
   const [background, setBackground] = useState<ExportOptions['background']>('transparent');
   const [scale, setScale] = useState<ExportOptions['scale']>(2);
@@ -94,7 +123,7 @@ function ExportForm() {
   const preparing = format === 'png' && !pngResult;
   // Match the rasterizer's documented maximum edge and pixel rounding.
   const factor = Math.min(scale, 8192 / Math.max(width, height));
-  const size = (n: number) => format === 'png' ? Math.max(1, Math.round(n * factor)) : Number(n.toFixed(2));
+  const size = (n: number) => format === 'png' ? Math.max(1, Math.round(n * factor)) : Math.round(n);
   const formatLabel = format.toUpperCase();
 
   async function handleExport(action: 'download' | 'copy') {
@@ -105,7 +134,7 @@ function ExportForm() {
       if (!file) throw new Error('PNG 图像尚未就绪。');
       if (file instanceof Error) throw file;
       if (action === 'download') {
-        triggerFileDownload(file, `${doc.name}.${format}`, typeof file === 'string' ? 'image/svg+xml;charset=utf-8' : file.type);
+        triggerFileDownload(file, `${filename}.${format}`, typeof file === 'string' ? 'image/svg+xml;charset=utf-8' : file.type);
         pushToast('success', `已开始下载 ${formatLabel} 文件`);
       } else {
         if (typeof file === 'string') await copySvgToClipboard(file);
@@ -132,13 +161,24 @@ function ExportForm() {
           </figcaption>
           <div className="flex h-40 items-center justify-center overflow-hidden rounded-xl border border-(--border) bg-(--chrome) p-4 sm:h-auto sm:min-h-64 sm:flex-1"
             style={background === 'transparent' ? {
-              backgroundImage: 'repeating-conic-gradient(var(--border) 0% 25%, transparent 0% 50%)',
+              backgroundColor: '#FFFFFF',
+              backgroundImage: 'repeating-conic-gradient(#E2E8F0 0% 25%, transparent 0% 50%)',
               backgroundSize: '16px 16px',
             } : undefined}>
             <img src={uri} alt={`${doc.name}的导出预览`} className="h-full max-h-72 w-full object-contain" />
           </div>
         </figure>
         <div className="grid content-start gap-4">
+          <label className="grid gap-2 text-sm font-semibold">
+            文件名
+            <span className="flex items-center gap-2 rounded-lg border border-(--border) px-3 focus-within:outline-2 focus-within:outline-(--primary)">
+              <input type="text" value={filenameInput}
+                onChange={event => setFilenameInput(filterFilename(event.target.value))}
+                onBlur={() => setFilenameInput(filename)}
+                className="h-9 min-w-0 flex-1 bg-transparent font-normal outline-none" />
+              <span aria-hidden="true" className="text-xs font-normal opacity-75">.{format}</span>
+            </span>
+          </label>
           <OptionField legend="格式" value={format} onChange={setFormat} options={[
             { value: 'svg', label: 'SVG 矢量' }, { value: 'png', label: 'PNG 位图' },
           ]} />

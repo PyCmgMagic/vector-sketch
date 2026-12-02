@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   ArrowDown, ArrowUp, BringToFront, Check, ClipboardPaste, Copy, CopyPlus,
   Download, Grid2X2, Group, LayoutTemplate, LockKeyhole, LockKeyholeOpen,
-  Magnet, Scan, SendToBack, SquareDashed, Trash2, Ungroup, type LucideIcon,
+  Magnet, Minus, Scan, SendToBack, SquareDashed, SquareStack, Trash2, Ungroup, type LucideIcon,
 } from 'lucide-react';
 import type { ContextMenuState } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
@@ -14,7 +14,7 @@ interface MenuCommand {
   icon: LucideIcon;
   run: () => void;
   disabled?: boolean;
-  checked?: boolean;
+  checked?: boolean | 'mixed';
   destructive?: boolean;
 }
 
@@ -154,6 +154,9 @@ function OpenMenu({ menu }: { menu: ContextMenuState }) {
     const selection = new Set(selectedIds);
     const selected = elements.filter(el => selection.has(el.id));
     const editable = selected.filter(el => !el.locked);
+    const shadowTargets = editable.length ? editable : selected;
+    const shadowCount = shadowTargets.filter(el => el.style.shadow).length;
+    const allShadowed = shadowCount > 0 && shadowCount === shadowTargets.length;
     const atTop = target.locked || targetIndex === elements.length - 1;
     const atBottom = target.locked || targetIndex === 0;
     groups = [
@@ -169,6 +172,12 @@ function OpenMenu({ menu }: { menu: ContextMenuState }) {
         { label: '置于底层', icon: SendToBack, run: () => actions.reorderElement(target.id, 'back'), disabled: atBottom },
       ],
       [
+        {
+          label: '柔和投影', icon: SquareStack, disabled: !editable.length,
+          checked: shadowCount > 0 && !allShadowed ? 'mixed' : allShadowed,
+          run: () => actions.updateElements(selectedIds, el => el.style.shadow === !allShadowed
+            ? el : { ...el, style: { ...el.style, shadow: !allShadowed } }),
+        },
         { label: '成组', icon: Group, run: actions.groupSelection, disabled: editable.length < 2 },
         { label: '解组', icon: Ungroup, run: actions.ungroupSelection, disabled: !selected.some(el => el.groupId !== null) },
         { label: target.locked ? '解锁' : '锁定', icon: target.locked ? LockKeyholeOpen : LockKeyhole, run: () => actions.toggleElementLocked(target.id) },
@@ -221,7 +230,8 @@ function OpenMenu({ menu }: { menu: ContextMenuState }) {
                 >
                   <Icon aria-hidden="true" size={15} strokeWidth={1.7} />
                   {label}
-                  {checked && <Check aria-hidden="true" size={14} className="ml-auto text-(--primary)" />}
+                  {checked === true && <Check aria-hidden="true" size={14} className="ml-auto text-(--primary)" />}
+                  {checked === 'mixed' && <Minus aria-hidden="true" size={14} className="ml-auto text-(--primary)" />}
                 </button>
               ))}
             </div>
