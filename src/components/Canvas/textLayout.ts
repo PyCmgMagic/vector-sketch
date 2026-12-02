@@ -1,24 +1,10 @@
+import { labelCapsuleSize } from '../../core/geometry/labels';
 import { getElementCenter } from '../../core/geometry/bounds';
 import { cylinderCapRadius } from '../../core/geometry/shapes';
 import type { Bounds, ConnectableShapeElement, ConnectorElement, Point, ShapeLabel, TextElement } from '../../core/model/types';
 
-export const LINE_HEIGHT = 1.35;
+export { LINE_HEIGHT } from '../../core/geometry/labels';
 export type EditableElement = TextElement | ConnectableShapeElement | ConnectorElement;
-
-// Match the em advances used by the DOM-independent SVG exporter.
-function labelWidth(line: string, label: ShapeLabel): number {
-  let em = 0;
-  for (const char of line) {
-    if (/[\p{M}\p{Cf}]/u.test(char)) continue;
-    if (char.codePointAt(0)! >= 0x2e80) em += 1;
-    else if (label.fontFamily === 'mono') em += 0.64;
-    else if (/[ilIj.,:;!'|\s]/.test(char)) em += 0.33;
-    else if (/[MW@%]/.test(char)) em += 1;
-    else if (/[A-Z]/.test(char)) em += 0.76;
-    else em += 0.64;
-  }
-  return em * label.fontSize;
-}
 
 // SVG and HTML use the same font, horizontal anchor and line spacing.
 export function textLayout(element: EditableElement, midpoint?: Point) {
@@ -34,9 +20,7 @@ export function textLayout(element: EditableElement, midpoint?: Point) {
   const capsule = element.type === 'frame' || connector;
   if (capsule) {
     if (element.type === 'frame' && !label.text) label = { ...label, text: element.name };
-    const lines = label.text.split(/\r\n?|\n/);
-    const width = lines.reduce((max, line) => Math.max(max, labelWidth(line, label)), 0) + 16;
-    const height = label.fontSize + (lines.length - 1) * LINE_HEIGHT * label.fontSize + 8;
+    const { width, height } = labelCapsuleSize(label);
     const center = midpoint ?? getElementCenter(element);
     box = element.type === 'frame' ? { x: element.x + 12, y: element.y - 10, width, height }
       : { x: center.x - width / 2, y: center.y - height / 2, width, height };

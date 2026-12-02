@@ -2,7 +2,8 @@ import type {
   ArrowHead, Bounds, CanvasElement,
   DocumentSchema, ElementStyle, ExportOptions, FontFamilyKey, Point, ShapeLabel,
 } from '../model/types'
-import { computeConnectorBounds, computeConnectorPathPoints, connectorPathFromPoints } from '../connectors/router'
+import { labelCapsuleSize, labelTextAdvance, LINE_HEIGHT } from '../geometry/labels'
+import { computeConnectorBounds, computeConnectorPathPoints, computeConnectorSvgPath } from '../connectors/router'
 import { isConnectableShape } from '../connectors/anchors'
 import { cylinderCapRadius, cylinderPaths, documentPath, parallelogramSkew } from '../geometry/shapes'
 
@@ -155,33 +156,17 @@ function smoothPath(points: Point[], bounds: Extents, strokeRadius: number): str
   return path.join(' ')
 }
 
-// No DOM/font metrics are available to the pure exporter. Estimate overflow
-// using em advances, retaining the document box and the font's natural glyphs.
-function textAdvance(line: string, label: ShapeLabel): number {
-  let em = 0
-  for (const char of line) {
-    if (/[\p{M}\p{Cf}]/u.test(char)) continue
-    if (char.codePointAt(0)! >= 0x2e80) em += 1
-    else if (label.fontFamily === 'mono') em += 0.64
-    else if (/[ilIj.,:;!'|\s]/.test(char)) em += 0.33
-    else if (/[MW@%]/.test(char)) em += 1
-    else if (/[A-Z]/.test(char)) em += 0.76
-    else em += 0.64
-  }
-  return em * label.fontSize
-}
-
 function textMarkup(label: ShapeLabel, el: CanvasElement, bounds: Extents,
   align: 'label' | 'left' | 'center' | 'right', weight = 'normal', center?: Point): string {
   const { cx, cy, rotate } = rotation(el)
   const anchor = align === 'left' ? 'start' : align === 'right' ? 'end' : 'middle'
   const x = align === 'left' ? el.x : align === 'right' ? el.x + el.width : (center?.x ?? cx)
   const lines = label.text.split(/\r\n?|\n/)
-  const lineHeight = 1.35 * label.fontSize
+  const lineHeight = LINE_HEIGHT * label.fontSize
   const firstLineCenterY = align === 'label'
     ? (center?.y ?? cy) - (lines.length - 1) * lineHeight / 2 : el.y + label.fontSize / 2
   const spans = lines.map((line, i) => {
-    const width = textAdvance(line, label)
+    const width = labelTextAdvance(line, label)
     const left = anchor === 'start' ? x : anchor === 'end' ? x - width : x - width / 2
     const centerY = firstLineCenterY + i * lineHeight
     for (const px of [left, left + width]) {
@@ -196,9 +181,7 @@ function textMarkup(label: ShapeLabel, el: CanvasElement, bounds: Extents,
 
 function labelCapsule(label: ShapeLabel, el: CanvasElement, bounds: Extents, position: Point,
   align: 'center' | 'top-left', background: string): string {
-  const lines = label.text.split(/\r\n?|\n/)
-  const width = lines.reduce((max, line) => Math.max(max, textAdvance(line, label)), 0) + 16
-  const height = label.fontSize + (lines.length - 1) * 1.35 * label.fontSize + 8
+  const { width, height } = labelCapsuleSize(label)
   const x = align === 'center' ? position.x - width / 2 : position.x
   const y = align === 'center' ? position.y - height / 2 : position.y
   const { rotate } = rotation(el)
@@ -297,7 +280,7 @@ function render(el: CanvasElement, shapes: Map<string, CanvasElement>, bounds: E
       boundHead(bounds, el.startHead, points[0], points[1] ?? points[0], radius * 2)
       boundHead(bounds, el.endHead, points[n - 1], points[n - 2] ?? points[0], radius * 2)
       const heads = markers.reference(el.startHead, style.stroke, 'start') + markers.reference(el.endHead, style.stroke, 'end')
-      const { d, midpoint } = connectorPathFromPoints(el.routeMode, points)
+      const { d, midpoint } = computeConnectorSvgPath(el, shapes)
       body = `<path d="${d}" ${styleAttributes(style, 'none')}${heads}/>`
       if (el.label?.text.trim()) {
         body += labelCapsule(el.label, { ...el, rotation: 0 }, bounds, midpoint, 'center', background)

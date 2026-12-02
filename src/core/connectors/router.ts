@@ -1,3 +1,5 @@
+import { allocateOrthogonalLanes } from './lanes';
+import { placeConnectorLabels } from './labelPlacement';
 import type {
   AnchorBinding,
   Bounds,
@@ -112,6 +114,9 @@ type ElementLookup = CanvasElement[] | ReadonlyMap<string, CanvasElement>;
 interface Scene {
   shapes: Map<string, ConnectableShapeElement>;
   obstacles: Obstacle[];
+  orthogonal: Map<string, ConnectorElement>;
+  routes?: Map<string, Point[]>;
+  labels?: Map<string, Point>;
 }
 
 const scenes = new WeakMap<ElementLookup, Scene>();
@@ -121,7 +126,9 @@ function routingScene(elements: ElementLookup): Scene {
   if (cached) return cached;
   const shapes = new Map<string, ConnectableShapeElement>();
   const obstacles: Obstacle[] = [];
+  const orthogonal = new Map<string, ConnectorElement>();
   for (const el of elements.values()) {
+    if ((el.type === 'line' || el.type === 'arrow') && el.visible && el.routeMode === 'orthogonal') orthogonal.set(el.id, el);
     if (!isConnectableShape(el)) continue;
     shapes.set(el.id, el);
     // Frames enclose other nodes; their edges are intentionally traversable.
@@ -129,7 +136,7 @@ function routingScene(elements: ElementLookup): Scene {
       obstacles.push(obstacleBox(el.id, rotatedShapeBounds(el), 10 + el.style.strokeWidth / 2));
     }
   }
-  const scene = { shapes, obstacles };
+  const scene = { shapes, obstacles, orthogonal };
   scenes.set(elements, scene);
   return scene;
 }
@@ -141,12 +148,29 @@ function routedPoints(connector: ConnectorElement, start: Endpoint, end: Endpoin
     : preferred;
 }
 
-// For a cubic the two interior points are its Bézier controls.
-export function computeConnectorPathPoints(connector: ConnectorElement, elements: ElementLookup): Point[] {
-  const scene = routingScene(elements);
+function ports(connector: ConnectorElement, scene: Scene) {
   const { startBinding, endBinding } = connector;
   const start = endpoint(connector.startPoint, startBinding, startBinding ? scene.shapes.get(startBinding.elementId) : undefined);
   const end = endpoint(connector.endPoint, endBinding, endBinding ? scene.shapes.get(endBinding.elementId) : undefined);
+  return { start, end };
+}
+
+function laneRoutes(scene: Scene) {
+  if (!scene.routes) {
+    const inputs = [...scene.orthogonal.values()].map(edge => {
+      const { start, end } = ports(edge, scene);
+      return { edge, start, end, points: routedPoints(edge, start, end, scene) };
+    });
+    scene.routes = allocateOrthogonalLanes(inputs, scene.obstacles);
+  }
+  return scene.routes;
+}
+
+// For a cubic the two interior points are its Bézier controls.
+export function computeConnectorPathPoints(connector: ConnectorElement, elements: ElementLookup): Point[] {
+  const scene = routingScene(elements);
+  if (scene.orthogonal.get(connector.id) === connector) return laneRoutes(scene).get(connector.id)!;
+  const { start, end } = ports(connector, scene);
   return routedPoints(connector, start, end, scene);
 }
 
@@ -183,9 +207,15 @@ function polylineMidpoint(points: Point[]): Point {
   return { ...points[0] };
 }
 
-export function computeConnectorSvgPath(connector: ConnectorElement, elements: CanvasElement[]): { d: string; midpoint: Point } {
+export function computeConnectorSvgPath(connector: ConnectorElement, elements: ElementLookup): { d: string; midpoint: Point } {
   const points = computeConnectorPathPoints(connector, elements);
-  return connectorPathFromPoints(connector.routeMode, points);
+  const path = connectorPathFromPoints(connector.routeMode, points);
+  const scene = routingScene(elements);
+  if (connector.label?.text.trim() && scene.orthogonal.get(connector.id) === connector) {
+    scene.labels ??= placeConnectorLabels(laneRoutes(scene), scene.orthogonal, scene.obstacles, polylineMidpoint);
+    path.midpoint = scene.labels.get(connector.id)!;
+  }
+  return path;
 }
 
 export function connectorPathFromPoints(mode: RouteMode, points: Point[]): { d: string; midpoint: Point } {
@@ -237,11 +267,10 @@ export function syncBoundConnectors(elements: CanvasElement[], changedIds?: Set<
   const { shapes } = scene;
   const currentIds = new Set(elements.map(el => el.id));
   const removed = changedIds && [...changedIds].some(id => !currentIds.has(id));
-  const affectsRouting = !changedIds || [...changedIds].some(id => {
-    const shape = shapes.get(id);
-    return shape && shape.type !== 'frame';
-  }) || (removed && (!previousElements || previousElements.some(el =>
-    changedIds.has(el.id) && isConnectableShape(el) && el.type !== 'frame')));
+  const altersRoutes = (el: CanvasElement) => (isConnectableShape(el) && el.type !== 'frame')
+    || ((el.type === 'line' || el.type === 'arrow') && el.routeMode === 'orthogonal');
+  const affectsRouting = !changedIds || elements.some(el => changedIds.has(el.id) && altersRoutes(el))
+    || (previousElements ? previousElements.some(el => changedIds.has(el.id) && altersRoutes(el)) : removed);
   let changed = false;
   const synced = elements.map(element => {
     if (element.type !== 'line' && element.type !== 'arrow') return element;
@@ -258,7 +287,9 @@ export function syncBoundConnectors(elements: CanvasElement[], changedIds?: Set<
 
     const start = endpoint(element.startPoint, startShape ? startBinding : null, startShape);
     const end = endpoint(element.endPoint, endShape ? endBinding : null, endShape);
-    const bounds = computeConnectorBounds(routedPoints(element, start, end, scene), element.routeMode);
+    const points = scene.orthogonal.has(element.id) ? laneRoutes(scene).get(element.id)!
+      : routedPoints(element, start, end, scene);
+    const bounds = computeConnectorBounds(points, element.routeMode);
     if (!detached && samePoint(element.startPoint, start.point) && samePoint(element.endPoint, end.point)
         && element.x === bounds.x && element.y === bounds.y
         && element.width === bounds.width && element.height === bounds.height) return element;

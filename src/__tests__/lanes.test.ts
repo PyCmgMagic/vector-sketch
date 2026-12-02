@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { allocateOrthogonalLanes, type LaneInput } from '../core/connectors/lanes';
 import { obstacleBox, segmentCrossesObstacle } from '../core/connectors/obstacleRouting';
-import { createElement } from '../core/model/factory';
+import { textLayout } from '../components/Canvas/textLayout';
+import { computeConnectorBounds, computeConnectorPathPoints, computeConnectorSvgPath, syncBoundConnectors } from '../core/connectors/router';
+import { generateCleanSvg } from '../core/io/exportSvg';
+import { createDefaultDocument, createElement } from '../core/model/factory';
 import type { ConnectorElement, Point } from '../core/model/types';
 
 const p = (x: number, y: number) => ({ x, y });
@@ -57,5 +60,36 @@ describe('orthogonal lanes', () => {
     const edges = [wire('a'), wire('b', [p(100, -80), p(100, 80)]), wire('c', [p(201, 0), p(300, 0)])];
     const routes = allocateOrthogonalLanes(edges, []);
     for (const { edge, points } of edges) expect(routes.get(edge.id)).toBe(points);
+  });
+});
+
+describe('scene lanes and labels', () => {
+  it('lays out three label capsules independently and preserves their tracks in selected SVG export', () => {
+    const doc = createDefaultDocument();
+    const edges = ['a', 'b', 'c'].map(id => ({ ...wire(id).edge,
+      label: { text: 'Service ' + id, color: '#111111', fontSize: 14, fontFamily: 'sans' as const } }));
+    doc.elements = edges;
+    const boxes = edges.map(edge => {
+      const { d, midpoint } = computeConnectorSvgPath(edge, edges);
+      const box = textLayout(edge, midpoint).box;
+      const svg = generateCleanSvg(doc, [edge.id], { scope: 'selection', background: 'white', padding: 4 });
+      expect(svg).toContain('d="' + d + '"');
+      expect(svg).toContain('<rect x="' + Number(box.x.toFixed(6)) + '" y="' + Number(box.y.toFixed(6)) + '"');
+      return box;
+    });
+    for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {
+      expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
+    }
+  });
+
+  it('updates bounds of a neighboring lane when a wire is added, hidden or deleted', () => {
+    const a = wire('a').edge, b = wire('b').edge;
+    const together = syncBoundConnectors([a, b], new Set(['a']), [b]);
+    const shifted = together[1] as ConnectorElement;
+    expect(shifted.height).toBeGreaterThanOrEqual(8);
+    expect(shifted).toMatchObject(computeConnectorBounds(computeConnectorPathPoints(shifted, together)));
+    expect(syncBoundConnectors([{ ...a, visible: false }, shifted], new Set(['a']), together)[1].height).toBe(0);
+    expect(syncBoundConnectors([shifted], new Set(['a']), together)[0].height).toBe(0);
+    expect(syncBoundConnectors([shifted], new Set(['a']))[0].height).toBe(0);
   });
 });
