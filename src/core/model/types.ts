@@ -55,6 +55,7 @@ export interface BaseElement {
   type: ElementType;
   name: string;
   groupId: string | null;
+  frameId?: string | null;  // 单层容器成员关系；缺省不属于容器，Frame 自身不可嵌套
   x: number;                // 世界坐标外接盒左上角 X
   y: number;                // 世界坐标外接盒左上角 Y
   width: number;
@@ -127,6 +128,7 @@ export interface ConnectorElement extends BaseElement {
   endHead: ArrowHead;
   routeMode: RouteMode;
   label?: ShapeLabel;
+  labelOffset?: Point;      // 相对于自动标签中心的世界坐标偏移
 }
 
 export interface FreehandElement extends BaseElement {
@@ -230,6 +232,7 @@ export interface ExportOptions {
   background: 'transparent' | 'white' | 'canvas';
   scale: 1 | 2 | 3;
   padding: number;
+  targetWidth?: number;     // 指定输出像素宽度；缺省沿用自然尺寸与倍率
 }
 
 export interface ContextMenuState {

@@ -1,5 +1,16 @@
 # VectorDraft 冻结接口与数据契约（CONTRACTS）
 
+## 2026-12-02 容器、标签与出图契约
+
+以下扩展由主会话协调实现，不改变 `schemaVersion: 1`；缺省字段继续按旧文件语义处理。
+
+- `BaseElement.frameId?: string | null`：单层成员引用，仅非 Frame 对象可指向文档内存在的 Frame。校验拒绝悬空、自指和嵌套关系。`core/frames/membership.ts` 统一处理成员展开、平移与绘制顺序；边框保持在成员下方。
+- Frame 平移携带未锁定成员，显式同时更新的成员不重复平移。`updateElements(..., { carryFrameMembers: false })` 用于边框尺寸／旋转和已经计算整个选区的变换；默认启用纯平移携带。删除 Frame 只释放引用。显隐、锁定和裁剪不由父级继承。
+- 复制、组件保存、选区导出通过 `expandFrameSelection` 扩展成员；插入片段重映射 `frameId`，只复制成员时移除片段外的容器引用。导出只绘制可见元素，继续使用完整文档计算走线。
+- `ConnectorElement.labelOffset?: Point`：相对稳定自动排版基准的世界坐标偏移，两个分量均为有限数。`computeConnectorLabelBase` 返回基准；`computeConnectorSvgPath().midpoint` 返回最终标签中心，调用方不得再次叠加偏移。手调不修改路径、绑定或端点；整体缩放／旋转通过 `transformLabelOffset` 变换偏移向量。
+- `ExportOptions.targetWidth?: number`：指定输出像素宽度，整数 1–8192，高度按裁剪后比例计算；目标尺寸最长边不超过 8192 px，总像素不超过 32,000,000。原始 PNG 按 1×／2×／3× 计算并受同样上限约束；指定宽度不再叠加倍率。尺寸计算集中于 `core/io/exportDimensions.ts`。
+- 导出设置保存为 `vectordraft:export-settings:v1`，只包含格式、背景、边距、倍率与目标宽度；不保存文件名、选区或文档数据。读取损坏设置回退默认值，存储不可用不会阻止下载。
+
 ## 2026-12-02 编辑增强契约
 
 本轮由主会话统一协调以下兼容扩展，旧版类型示意作为历史记录保留；完整类型以 `src/core/model/types.ts` 为准。

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { findNearestAnchor, isConnectableShape } from '../core/connectors/anchors';
+import { computeConnectorLabelBase, computeConnectorSvgPath } from '../core/connectors/router';
+import { getEditableSelection } from '../core/frames/membership';
+import { transformLabelOffset } from '../core/geometry/labelOffset';
 import {
   boundsIntersect, getElementAABB, getElementCenter, getUnionBounds, normalizeRectBounds,
   rotatePoint, roundCoord, screenToWorld,
@@ -29,6 +32,7 @@ type GestureData =
   | { mode: 'dragging'; bounds: Bounds; others: CanvasElement[]; applied: Point; clickTarget: string | null }
   | { mode: 'resizing-selection'; origins: CanvasElement[]; ids: string[]; bounds: Bounds; handle: SelectionCorner }
   | { mode: 'rotating-selection'; origins: CanvasElement[]; ids: string[]; bounds: Bounds; startAngle: number }
+  | { mode: 'moving-label'; origin: ConnectorElement; startOffset: Point }
   | { mode: 'resizing'; origin: CanvasElement; handle: ResizeHandle }
   | { mode: 'rotating'; origin: CanvasElement; angleOffset: number };
 
@@ -43,6 +47,7 @@ type PointerMode = Gesture['mode'] | 'idle' | 'editing-text';
 
 const state = useEditorStore.getState;
 const duringGesture = { recordHistory: false };
+const duringTransform = { recordHistory: false, carryFrameMembers: false };
 const handles: readonly string[] = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];
 const isHandle = (name: string | null): name is ResizeHandle => name !== null && handles.includes(name);
 const isConnector = (el: CanvasElement): el is ConnectorElement => el.type === 'line' || el.type === 'arrow';
@@ -178,7 +183,10 @@ function resizeElement(origin: CanvasElement, handle: ResizeHandle, delta: Point
         y: box.y + box.height * (before.height ? (point.y - before.y) / before.height : end),
       };
     }
-    return transformedEndpoints(origin, map(origin.startPoint, 0), map(origin.endPoint, 1));
+    return { ...transformedEndpoints(origin, map(origin.startPoint, 0), map(origin.endPoint, 1)),
+      ...(origin.labelOffset ? { labelOffset: transformLabelOffset(origin.labelOffset,
+        before.width ? box.width / before.width : 1, before.height ? box.height / before.height : 1) } : {}),
+    };
   }
   if (origin.type === 'freehand') {
     return { ...origin, ...box, points: scaleFreehandPoints(
@@ -199,6 +207,7 @@ function marqueeSelection(box: Bounds, previousIds: string[]) {
 
 function transactional(g: Gesture) {
   return g.mode === 'dragging' || g.mode === 'rotating' || g.mode === 'resizing'
+    || g.mode === 'moving-label'
     || g.mode === 'resizing-selection' || g.mode === 'rotating-selection'
     || (g.mode === 'connecting' && g.existing);
 }
@@ -359,9 +368,8 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     }
     const handle = e.target instanceof Element ? e.target.closest('[data-handle]')?.getAttribute('data-handle') : null;
     if (handle && store.selectedIds.length > 1) {
-      const selected = new Set(store.selectedIds);
       const origins = store.document.elements;
-      const movable = origins.filter(el => selected.has(el.id) && el.visible && !el.locked);
+      const movable = getEditableSelection(origins, store.selectedIds);
       const bounds = getUnionBounds(movable);
       if (!bounds) return;
       const ids = movable.map(el => el.id);
@@ -377,7 +385,11 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     if (handle && store.selectedIds.length === 1) {
       const origin = store.document.elements.find(el => el.id === store.selectedIds[0] && el.visible && !el.locked);
       if (!origin) return;
-      if ((handle === 'start' || handle === 'end') && isConnector(origin)) {
+      if (handle === 'label' && isConnector(origin) && origin.label?.text.trim()) {
+        const current = computeConnectorSvgPath(origin, store.document.elements).midpoint;
+        const base = computeConnectorLabelBase(origin, store.document.elements);
+        begin({ mode: 'moving-label', origin, startOffset: { x: current.x - base.x, y: current.y - base.y } });
+      } else if ((handle === 'start' || handle === 'end') && isConnector(origin)) {
         begin({ mode: 'connecting', origin, endpoint: handle, existing: true });
       } else if (handle === 'rotate') {
         const box = isConnector(origin) ? connectorBox(origin) : origin;
@@ -395,9 +407,10 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
       store.selectElementWithGroup(target.id, { additive: e.shiftKey });
     }
     if (target.locked) return;
-    const selected = new Set(state().selectedIds);
     const elements = store.document.elements;
-    const bounds = getUnionBounds(elements.filter(el => selected.has(el.id) && !el.locked && el.visible));
+    const movable = getEditableSelection(elements, state().selectedIds);
+    const selected = new Set(movable.map(element => element.id));
+    const bounds = getUnionBounds(movable);
     if (bounds) begin({
       mode: 'dragging', bounds, applied: { x: 0, y: 0 },
       clickTarget: !e.shiftKey && store.selectedIds.length > 1 && store.selectedIds.includes(target.id)
@@ -469,6 +482,15 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
         g.applied = { x: result.dx, y: result.dy };
         break;
       }
+      case 'moving-label': {
+        const offset = g.startOffset;
+        const labelOffset = { x: offset.x + delta.x, y: offset.y + delta.y };
+        const unchanged = delta.x === 0 && delta.y === 0;
+        store.updateElements([g.origin.id], () => unchanged ? g.origin : {
+          ...g.origin, labelOffset: final ? roundPoint(labelOffset) : labelOffset,
+        }, duringGesture);
+        break;
+      }
       case 'resizing': {
         const keepAspect = e.shiftKey || (g.origin.type === 'image' && g.origin.aspectLocked !== false);
         const next = resizeElement(g.origin, g.handle, delta, keepAspect);
@@ -478,7 +500,7 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
           if (next.type === 'image' && keepAspect) return next;
           const rounded = roundElementGeometry(next);
           return rounded.type === 'freehand' ? { ...rounded, points: rounded.points.map(roundPoint) } : rounded;
-        }, duringGesture);
+        }, duringTransform);
         break;
       }
       case 'resizing-selection':
@@ -497,7 +519,7 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
           setSelectionTransformOverlay({ bounds: g.bounds, rotation: angle });
         }
         const transformed = new Map(transformSelection(g.origins, g.ids, transform).map(el => [el.id, el]));
-        store.updateElements(g.ids, element => transformed.get(element.id) ?? element, duringGesture);
+        store.updateElements(g.ids, element => transformed.get(element.id) ?? element, duringTransform);
         break;
       }
       case 'rotating': {
@@ -507,10 +529,12 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
         const angle = computeRotationAngle(center, corrected, { snapDeg: e.shiftKey ? 15 : undefined });
         const origin = g.origin;
         const next = isConnector(origin)
-          ? transformedEndpoints(origin, rotatePoint(origin.startPoint, center, angle), rotatePoint(origin.endPoint, center, angle))
+          ? { ...transformedEndpoints(origin, rotatePoint(origin.startPoint, center, angle), rotatePoint(origin.endPoint, center, angle)),
+            ...(origin.labelOffset ? { labelOffset: transformLabelOffset(origin.labelOffset, 1, 1, angle) } : {}),
+          }
           : { ...origin, rotation: angle };
         store.updateElements([next.id], () => !final ? next : isConnector(next) ? roundElementGeometry(next)
-          : { ...next, rotation: roundCoord(next.rotation) }, duringGesture);
+          : { ...next, rotation: roundCoord(next.rotation) }, duringTransform);
         setRotationAngle(angle);
         break;
       }

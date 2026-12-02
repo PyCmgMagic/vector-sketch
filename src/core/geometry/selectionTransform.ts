@@ -1,5 +1,6 @@
 import type { Bounds, CanvasElement, Point, ResizeHandle, ShapeLabel } from '../model/types';
 import { getElementCenter, rotatePoint } from './bounds';
+import { transformLabelOffset } from './labelOffset';
 
 export type SelectionCorner = Extract<ResizeHandle, 'nw' | 'ne' | 'se' | 'sw'>;
 export interface SelectionTransform {
@@ -63,6 +64,7 @@ export function transformSelection(
         ? element.endPoint : mapPoint(element.endPoint);
       return {
         ...element, ...label, startPoint, endPoint, rotation: 0,
+        ...(element.labelOffset ? { labelOffset: transformLabelOffset(element.labelOffset, scale, scale, rotation) } : {}),
         x: Math.min(startPoint.x, endPoint.x), y: Math.min(startPoint.y, endPoint.y),
         width: Math.abs(endPoint.x - startPoint.x), height: Math.abs(endPoint.y - startPoint.y),
       };

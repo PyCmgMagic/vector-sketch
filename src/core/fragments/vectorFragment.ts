@@ -1,4 +1,5 @@
 import { getUnionBounds } from '../geometry/bounds';
+import { expandFrameSelection } from '../frames/membership';
 import { cloneElementsWithOffset, createDefaultDocument } from '../model/factory';
 import type { DocumentSchema, DocumentSnapshot, Point } from '../model/types';
 import { validateDocument, type ValidationResult } from '../model/validator';
@@ -36,7 +37,7 @@ export function validateFragment(raw: unknown): ValidationResult<VectorFragment>
 // Capture through the shared cloning path: retain internal relationships and
 // detach any binding that points outside the selected fragment.
 export function captureFragment(document: DocumentSchema, selectedIds: readonly string[]): VectorFragment | null {
-  const selected = new Set(selectedIds);
+  const selected = new Set(expandFrameSelection(document.elements, selectedIds));
   const elements = document.elements.filter(element => selected.has(element.id));
   if (!elements.length) return null;
   const copies = cloneElementsWithOffset(elements, document.groups, { x: 0, y: 0 });

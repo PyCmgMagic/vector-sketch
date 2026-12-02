@@ -9,6 +9,8 @@ import { layoutElementText, LINE_HEIGHT, type EditableElement } from '../text/la
 
 import { imageSourceError } from '../model/imageSource'
 import { grayscalePaint, toGrayscaleDocument } from './grayscale'
+import { expandFrameSelection, normalizeFrameOrder } from '../frames/membership'
+import { svgOutputSize } from './exportDimensions'
 
 export const FONT_FAMILY_STACKS: Record<FontFamilyKey, string> = {
   sans: 'Arial, "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
@@ -290,10 +292,10 @@ export function generateCleanSvg(source: DocumentSchema, selectedIds: string[],
   options: Omit<ExportOptions, 'format' | 'scale'>): string {
   const monochrome = options.colorMode === 'grayscale'
   const doc = monochrome ? toGrayscaleDocument(source) : source
-  const selection = new Set(selectedIds)
+  const selection = new Set(expandFrameSelection(doc.elements, selectedIds))
   const bounds = new Extents()
   const markers = new Markers()
-  const visible = doc.elements.filter(el => el.visible && (options.scope === 'all' || selection.has(el.id)))
+  const visible = normalizeFrameOrder(doc.elements).filter(el => el.visible && (options.scope === 'all' || selection.has(el.id)))
   const content = visible.map(el => {
     if (!el.style.shadow) return render(el, doc.elements, bounds, markers, doc.canvas.background)
     const local = new Extents()
@@ -304,6 +306,7 @@ export function generateCleanSvg(source: DocumentSchema, selectedIds: string[],
     return svg
   })
   const { x, y, width, height } = bounds.viewport(Number.isFinite(options.padding) ? Math.max(0, options.padding) : 0)
+  const output = svgOutputSize({ width, height }, options.targetWidth)
   const background = options.background === 'transparent' ? '' :
     `<rect x="${num(x)}" y="${num(y)}" width="${num(width)}" height="${num(height)}" fill="${options.background === 'white' ? '#FFFFFF' : paint(doc.canvas.background)}"/>`
   const viewport = `x="${num(x)}" y="${num(y)}" width="${num(width)}" height="${num(height)}"`
@@ -312,5 +315,5 @@ export function generateCleanSvg(source: DocumentSchema, selectedIds: string[],
   const grayFilter = monochrome
     ? `<defs><filter id="vd-grayscale" filterUnits="userSpaceOnUse" ${viewport} color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/></filter></defs>` : ''
   const artwork = background + content.join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${num(width)}" height="${num(height)}" viewBox="${num(x)} ${num(y)} ${num(width)} ${num(height)}">${markers.markup(visible.some(el => el.style.shadow), monochrome)}${grayFilter}${monochrome ? `<g filter="url(#vd-grayscale)">${artwork}</g>` : artwork}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${String(output.width)}" height="${String(output.height)}" viewBox="${num(x)} ${num(y)} ${num(width)} ${num(height)}">${markers.markup(visible.some(el => el.style.shadow), monochrome)}${grayFilter}${monochrome ? `<g filter="url(#vd-grayscale)">${artwork}</g>` : artwork}</svg>`
 }

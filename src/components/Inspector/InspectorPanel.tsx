@@ -12,6 +12,7 @@ import { useEditorStore } from '../../store/useEditorStore';
 import { layerTypes } from '../LayerPanel/LayerRow';
 import { button, ColorField, row, Section, SelectField, Slider } from './Fields';
 import { shapeLabel, TransformFields, TypeFields } from './ElementProperties';
+import { FrameProperties } from './FrameProperties';
 
 const backgrounds = [
   ['纯白', '#FFFFFF'], ['雾灰', '#F1F5F9'], ['米白', '#FFFBEB'], ['深蓝灰', '#111827'],
@@ -176,6 +177,7 @@ export function InspectorPanel() {
       {locked && <span className="ml-auto flex shrink-0 items-center gap-1 opacity-75"><LockKeyhole size={12} />已锁定</span>}
     </div>
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      {selected.length > 0 && <FrameProperties selected={selected} />}
       {!selected.length ? <CanvasFields /> : <fieldset className="min-w-0 disabled:opacity-65" disabled={locked}>
         {selected.length >= 2 && <AlignFields selected={selected} />}
         {single && <TransformFields key={'transform-' + single.id} element={single} />}

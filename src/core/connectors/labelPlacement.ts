@@ -6,10 +6,10 @@ const GAP = 4;
 const intersects = (a: Bounds, b: Bounds) => a.x < b.x + b.width + GAP && b.x < a.x + a.width + GAP
   && a.y < b.y + b.height + GAP && b.y < a.y + a.height + GAP;
 
-export function placeConnectorLabels(routes: Map<string, Point[]>, edges: Map<string, ConnectorElement>,
-  obstacles: Obstacle[], midpointOf: (points: Point[]) => Point) {
+export function automaticLabelCenters(routes: Map<string, Point[]>, edges: Map<string, ConnectorElement>,
+  obstacles: Obstacle[], midpointOf: (points: Point[]) => Point, fixed: Bounds[] = []) {
   const centers = new Map<string, Point>();
-  const occupied: Bounds[] = [];
+  const occupied = [...fixed];
   const nodes = obstacles.map(b => ({ x: b.left + b.margin, y: b.top + b.margin,
     width: b.right - b.left - 2 * b.margin, height: b.bottom - b.top - 2 * b.margin }));
   // routes are already in stable lane order. Move a label only if another label occupies its midpoint.
@@ -46,5 +46,28 @@ export function placeConnectorLabels(routes: Map<string, Point[]>, edges: Map<st
     occupied.push(boxAt(center));
     centers.set(id, center);
   }
+  return centers;
+}
+
+export function placeConnectorLabels(routes: Map<string, Point[]>, edges: Map<string, ConnectorElement>,
+  obstacles: Obstacle[], midpointOf: (points: Point[]) => Point, fixed: Bounds[] = [],
+  baseline = automaticLabelCenters(routes, edges, obstacles, midpointOf)) {
+  // Freeze a manual label against the same automatic baseline while it is
+  // dragged. Feeding its shifted position back into that baseline causes jumps.
+  const manual = new Map<string, Point>();
+  const occupied = [...fixed];
+  for (const [id, center] of baseline) {
+    const edge = edges.get(id)!;
+    const offset = edge.labelOffset;
+    if (!offset || (!offset.x && !offset.y)) continue;
+    const position = { x: center.x + offset.x, y: center.y + offset.y };
+    const size = labelCapsuleSize(edge.label!);
+    manual.set(id, position);
+    occupied.push({ x: position.x - size.width / 2, y: position.y - size.height / 2, ...size });
+  }
+  if (!occupied.length) return baseline;
+  const automatic = new Map([...routes].filter(([id]) => !manual.has(id)));
+  const centers = automaticLabelCenters(automatic, edges, obstacles, midpointOf, occupied);
+  for (const [id, position] of manual) centers.set(id, position);
   return centers;
 }

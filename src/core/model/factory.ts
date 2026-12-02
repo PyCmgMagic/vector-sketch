@@ -76,6 +76,7 @@ export function createElement(
     id: partial.id ?? createId(type),
     name: partial.name ?? defaults[type].name,
     groupId: partial.groupId ?? null,
+    ...(partial.frameId === undefined ? {} : { frameId: partial.frameId }),
     x, y, width, height,
     rotation: partial.rotation ?? 0,
     visible: partial.visible ?? true,
@@ -113,6 +114,7 @@ export function createElement(
         startHead: options.startHead ?? 'none',
         endHead: options.endHead ?? (type === 'arrow' ? 'arrow' : 'none'),
         routeMode: options.routeMode ?? 'straight',
+        ...(options.labelOffset === undefined ? {} : { labelOffset: { ...options.labelOffset } }),
       };
     }
     case 'image': {
@@ -155,11 +157,13 @@ export function cloneElementsWithOffset(
 ): { elements: CanvasElement[]; groups: Record<string, ElementGroup> } {
   const copies = structuredClone(elements);
   const shapeIds = new Map<string, string>();
+  const frameIds = new Map<string, string>();
   const groupIds = new Map<string, string>();
   const clonedGroups: Record<string, ElementGroup> = {};
 
   for (const copy of copies) {
     const id = createId(copy.type);
+    if (copy.type === 'frame') frameIds.set(copy.id, id);
     if (isConnectableShape(copy)) {
       shapeIds.set(copy.id, id);
     }
@@ -189,6 +193,7 @@ export function cloneElementsWithOffset(
 
   // Resolve after allocating all IDs so a connector may precede its target in Z order.
   for (const copy of copies) {
+    if (copy.frameId !== undefined) copy.frameId = copy.frameId === null ? null : frameIds.get(copy.frameId) ?? null;
     if (copy.type === 'line' || copy.type === 'arrow') {
       copy.startPoint = { x: copy.startPoint.x + offset.x, y: copy.startPoint.y + offset.y };
       copy.endPoint = { x: copy.endPoint.x + offset.x, y: copy.endPoint.y + offset.y };

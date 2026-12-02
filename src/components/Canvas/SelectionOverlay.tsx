@@ -1,9 +1,11 @@
 import { memo } from 'react';
 import { isConnectableShape } from '../../core/connectors/anchors';
-import { computeConnectorPathPoints } from '../../core/connectors/router';
+import { computeConnectorPathPoints, computeConnectorSvgPath } from '../../core/connectors/router';
+import { getEditableSelection } from '../../core/frames/membership';
 import { getElementAABB, getElementCenter, getUnionBounds, rotatePoint } from '../../core/geometry/bounds';
 import type { SelectionTransformOverlay } from '../../core/geometry/selectionTransform';
 import type { AnchorSide, Bounds, CanvasElement, Point, ResizeHandle } from '../../core/model/types';
+import { layoutElementText } from '../../core/text/layout';
 import { useEditorStore } from '../../store/useEditorStore';
 
 const primary = 'var(--primary, #2563EB)';
@@ -52,19 +54,21 @@ function ExtendButton({ elementId, point, side, zoom }: {
 }
 
 interface HandleProps {
-  kind: ResizeHandle | 'rotate' | 'start' | 'end';
+  kind: ResizeHandle | 'rotate' | 'start' | 'end' | 'label';
   elementId?: string;
   point: Point;
   zoom: number;
   cursor: string;
   round?: boolean;
   endpoint?: boolean;
+  label?: string;
 }
 
-function Handle({ kind, elementId, point, zoom, cursor, round, endpoint }: HandleProps) {
+function Handle({ kind, elementId, point, zoom, cursor, round, endpoint, label }: HandleProps) {
   return (
-    <g data-element-id={elementId} data-handle={kind} cursor={cursor}
+    <g data-element-id={elementId} data-handle={kind} cursor={cursor} aria-label={label}
       transform={`translate(${point.x} ${point.y}) scale(${1 / zoom})`}>
+      {label && <title>{label}</title>}
       <circle r={9} pointerEvents="all" fill="transparent" />
       {round
         ? <circle r={endpoint ? 5 : 4.5} stroke={endpoint ? '#10B981' : primary}
@@ -91,7 +95,7 @@ export const SelectionOverlay = memo(function SelectionOverlay({
   const selected = elements.filter(element => element.visible && ids.has(element.id));
   if (selected.length === 0) return null;
   if (selectedIds.length > 1) {
-    const movable = selected.filter(element => !element.locked);
+    const movable = getEditableSelection(elements, selectedIds);
     const bounds = selectionTransformOverlay?.bounds ?? getUnionBounds(movable.length ? movable : selected);
     if (!bounds) return null;
     const { x, y, width, height } = bounds;
@@ -138,6 +142,8 @@ export const SelectionOverlay = memo(function SelectionOverlay({
   }
   const cursorOffset = Math.round(rotation / 45);
   const path = connector ? computeConnectorPathPoints(connector, elements) : [];
+  const labelBox = connector?.label?.text.trim()
+    ? layoutElementText(connector, computeConnectorSvgPath(connector, elements).midpoint).box : null;
 
   return (
     <g pointerEvents="none">
@@ -174,6 +180,9 @@ export const SelectionOverlay = memo(function SelectionOverlay({
           zoom={zoom} cursor="crosshair" round endpoint />
         <Handle kind="end" elementId={element.id} point={path[path.length - 1] ?? connector.endPoint}
           zoom={zoom} cursor="crosshair" round endpoint />
+        {labelBox && <Handle kind="label" elementId={element.id}
+          point={{ x: labelBox.x + labelBox.width + 10 / zoom, y: labelBox.y + labelBox.height / 2 }} zoom={zoom} cursor="move"
+          label="调整连线标签位置" />}
       </>}
     </g>
   );

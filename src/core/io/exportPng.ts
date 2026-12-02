@@ -1,7 +1,6 @@
 import type { DocumentSchema, ExportOptions } from '../model/types';
 import { generateCleanSvg } from './exportSvg';
-
-const MAX_EDGE = 8192;
+import { rasterOutputSize } from './exportDimensions';
 
 function rasterSource(svgString: string, scale: 1 | 2 | 3) {
   const parsed = new DOMParser().parseFromString(svgString, 'image/svg+xml');
@@ -27,9 +26,7 @@ function rasterSource(svgString: string, scale: 1 | 2 | 3) {
   if (![width, height].every(value => Number.isFinite(value) && value > 0)) {
     throw new Error('SVG 宽高必须为有限正数。');
   }
-  const factor = Math.min(scale, MAX_EDGE / Math.max(width, height));
-  const pixelWidth = Math.max(1, Math.round(width * factor));
-  const pixelHeight = Math.max(1, Math.round(height * factor));
+  const { width: pixelWidth, height: pixelHeight } = rasterOutputSize({ width, height }, scale);
 
   // Give the decoder the final bitmap size, preserving vector detail at 2x/3x.
   if (!root.hasAttribute('viewBox')) root.setAttribute('viewBox', `0 0 ${width} ${height}`);
@@ -74,7 +71,7 @@ export async function svgStringToPngBlob(svgString: string, scale: 1 | 2 | 3): P
 export function exportDocumentToPng(
   doc: DocumentSchema, selectedIds: string[], options: ExportOptions,
 ): Promise<Blob> {
-  return svgStringToPngBlob(generateCleanSvg(doc, selectedIds, options), options.scale);
+  return svgStringToPngBlob(generateCleanSvg(doc, selectedIds, options), options.targetWidth === undefined ? options.scale : 1);
 }
 
 export async function copySvgToClipboard(svgString: string): Promise<void> {

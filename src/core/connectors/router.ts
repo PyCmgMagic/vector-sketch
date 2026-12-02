@@ -1,6 +1,6 @@
 import { layoutRoutes, type RouteChanges, type RouteLayout } from './incrementalRoutes';
 import type { RouteRegion } from './routeRegion';
-import { placeConnectorLabels } from './labelPlacement';
+import { automaticLabelCenters, placeConnectorLabels } from './labelPlacement';
 import type {
   AnchorBinding,
   Bounds,
@@ -11,6 +11,7 @@ import type {
   RouteMode,
 } from '../model/types';
 import { rotatedShapeBounds } from '../geometry/shapes';
+import { labelCapsuleSize } from '../geometry/labels';
 import { getAnchorNormal, getAnchorWorldPoint, isConnectableShape } from './anchors';
 import { avoidObstacles, obstacleBox, type Obstacle } from './obstacleRouting';
 
@@ -116,8 +117,11 @@ interface Scene {
   shapes: Map<string, ConnectableShapeElement>;
   obstacles: Obstacle[];
   orthogonal: Map<string, ConnectorElement>;
+  connectors: Map<string, ConnectorElement>;
   layout?: RouteLayout;
   labels?: Map<string, Point>;
+  labelBases?: Map<string, Point>;
+  labelPaths?: WeakMap<ConnectorElement, SvgRoute>;
 }
 
 const scenes = new WeakMap<ElementLookup, Scene>();
@@ -129,7 +133,9 @@ function routingScene(elements: ElementLookup): Scene {
   const shapes = new Map<string, ConnectableShapeElement>();
   const obstacles: Obstacle[] = [];
   const orthogonal = new Map<string, ConnectorElement>();
+  const connectors = new Map<string, ConnectorElement>();
   for (const el of elements.values()) {
+    if ((el.type === 'line' || el.type === 'arrow') && el.visible) connectors.set(el.id, el);
     if ((el.type === 'line' || el.type === 'arrow') && el.visible && el.routeMode === 'orthogonal') orthogonal.set(el.id, el);
     if (!isConnectableShape(el)) continue;
     shapes.set(el.id, el);
@@ -143,7 +149,7 @@ function routingScene(elements: ElementLookup): Scene {
       obstacles.push(obstacle);
     }
   }
-  const scene = { shapes, obstacles, orthogonal };
+  const scene = { shapes, obstacles, orthogonal, connectors };
   scenes.set(elements, scene);
   return scene;
 }
@@ -243,19 +249,61 @@ function polylineMidpoint(points: Point[]): Point {
 interface SvgRoute { d: string; midpoint: Point }
 const svgRoutes = new WeakMap<Point[], SvgRoute>();
 
-export function computeConnectorSvgPath(connector: ConnectorElement, elements: ElementLookup): SvgRoute {
-  if (paintedScenes.has(elements)) connector = appearanceSources.get(connector) ?? connector;
+function manualLabelBounds(scene: Scene, elements: ElementLookup): Bounds[] {
+  const boxes: Bounds[] = [];
+  for (const edge of scene.connectors.values()) {
+    if (edge.routeMode === 'orthogonal' || !edge.label?.text.trim()
+      || !edge.labelOffset || (!edge.labelOffset.x && !edge.labelOffset.y)) continue;
+    const points = computeConnectorPathPoints(edge, elements);
+    const { midpoint } = connectorPathFromPoints(edge.routeMode, points);
+    const size = labelCapsuleSize(edge.label);
+    boxes.push({ x: midpoint.x + edge.labelOffset.x - size.width / 2,
+      y: midpoint.y + edge.labelOffset.y - size.height / 2, ...size });
+  }
+  return boxes;
+}
+
+function geometrySvgPath(connector: ConnectorElement, elements: ElementLookup): SvgRoute {
   const points = computeConnectorPathPoints(connector, elements);
   let path = svgRoutes.get(points);
   if (!path) {
     path = connectorPathFromPoints(connector.routeMode, points);
     svgRoutes.set(points, path);
   }
+  return path;
+}
+
+// Manual displacement is measured from the all-automatic scene, so editing a
+// second label cannot feed its neighbors' manual positions back into its base.
+export function computeConnectorLabelBase(connector: ConnectorElement, elements: ElementLookup): Point {
+  if (paintedScenes.has(elements)) connector = appearanceSources.get(connector) ?? connector;
   const scene = routingScene(elements);
   if (connector.label?.text.trim() && scene.orthogonal.get(connector.id) === connector) {
-    scene.labels ??= placeConnectorLabels(laneRoutes(scene), scene.orthogonal, scene.obstacles, polylineMidpoint);
-    const center = scene.labels.get(connector.id)!;
-    if (!samePoint(center, path.midpoint)) return { ...path, midpoint: center };
+    scene.labelBases ??= automaticLabelCenters(laneRoutes(scene), scene.orthogonal, scene.obstacles, polylineMidpoint);
+    return scene.labelBases.get(connector.id)!;
+  }
+  return geometrySvgPath(connector, elements).midpoint;
+}
+
+export function computeConnectorSvgPath(connector: ConnectorElement, elements: ElementLookup): SvgRoute {
+  if (paintedScenes.has(elements)) connector = appearanceSources.get(connector) ?? connector;
+  const path = geometrySvgPath(connector, elements);
+  const scene = routingScene(elements);
+  const positioned = scene.labelPaths?.get(connector);
+  if (positioned) return positioned;
+  let center = path.midpoint;
+  if (connector.label?.text.trim() && scene.orthogonal.get(connector.id) === connector) {
+    scene.labelBases ??= automaticLabelCenters(laneRoutes(scene), scene.orthogonal, scene.obstacles, polylineMidpoint);
+    scene.labels ??= placeConnectorLabels(laneRoutes(scene), scene.orthogonal, scene.obstacles,
+      polylineMidpoint, manualLabelBounds(scene, elements), scene.labelBases);
+    center = scene.labels.get(connector.id)!;
+  } else if (connector.label?.text.trim() && connector.labelOffset) {
+    center = { x: center.x + connector.labelOffset.x, y: center.y + connector.labelOffset.y };
+  }
+  if (!samePoint(center, path.midpoint)) {
+    const result = { ...path, midpoint: center };
+    (scene.labelPaths ??= new WeakMap()).set(connector, result);
+    return result;
   }
   return path;
 }
@@ -363,7 +411,9 @@ export function syncBoundConnectors(elements: CanvasElement[], changedIds?: Set<
   // Synchronizing saved anchor points and bounds does not change routed geometry.
   // Consumers receive the finalized array, so give it access to the same layout.
   const orthogonal = new Map(scene.orthogonal);
+  const connectors = new Map(scene.connectors);
   for (const el of synced) if ((el.type === 'arrow' || el.type === 'line') && orthogonal.has(el.id)) orthogonal.set(el.id, el);
-  scenes.set(synced, { ...scene, orthogonal });
+  for (const el of synced) if ((el.type === 'arrow' || el.type === 'line') && connectors.has(el.id)) connectors.set(el.id, el);
+  scenes.set(synced, { ...scene, orthogonal, connectors });
   return synced;
 }

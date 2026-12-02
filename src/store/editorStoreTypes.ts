@@ -65,7 +65,7 @@ export interface EditorStoreState {
   updateElements: (
     ids: string[],
     updater: (el: CanvasElement) => CanvasElement,
-    options?: { recordHistory?: boolean }
+    options?: { recordHistory?: boolean; carryFrameMembers?: boolean }
   ) => void;
   deleteElements: (ids?: string[]) => void;
   copySelection: () => void;
@@ -74,6 +74,9 @@ export interface EditorStoreState {
   pasteText: (text: string, center?: Point) => boolean;
   duplicateSelection: () => void;
   extendFromAnchor: (sourceId: string, side: AnchorSide) => string | null;
+  assignSelectionToFrame: (frameId: string | null) => void;
+  collectFrameMembers: (frameId: string) => void;
+  selectFrameContent: (frameId: string, includeFrame?: boolean) => void;
 
   // 变换、层级与成组 Actions
   moveSelection: (dx: number, dy: number, options?: { recordHistory?: boolean }) => void;

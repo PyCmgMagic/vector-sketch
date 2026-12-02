@@ -57,6 +57,7 @@ const closeTo = (actual, expected, message) => assert(Math.abs(actual - expected
     await ui.clearNotices();
     await page.screenshot({ path: path.join(output, 'text-layout-light.png') });
     await ui.button('导出').click();
+    await page.getByText('SVG 矢量', { exact: true }).click();
     const svg = (await ui.download(() => ui.button('下载 SVG').click())).toString('utf8');
     const exportLines = await page.evaluate(source => new DOMParser().parseFromString(source, 'image/svg+xml').querySelectorAll('text tspan').length, svg);
     assert(exportLines >= 2);
@@ -194,6 +195,7 @@ const closeTo = (actual, expected, message) => assert(Math.abs(actual - expected
     await key('Control+z'); assert.equal(await route.getAttribute('d'), routeBefore);
     await key('Control+Shift+z'); assert.equal(await route.getAttribute('d'), detour);
     await ui.button('导出').click();
+    await page.getByText('SVG 矢量', { exact: true }).click();
     const routedSvg = (await ui.download(() => ui.button('下载 SVG').click())).toString('utf8');
     assert(routedSvg.includes(`d="${detour}"`));
     await page.keyboard.press('Escape');

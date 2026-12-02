@@ -138,10 +138,12 @@ function binding(value: unknown, path: string): AnchorBinding {
 function element(value: unknown, path: string): CanvasElement {
   const field = fields(value, path);
   const type = field('type', elementType);
+  const frameId = field('frameId', optional(nullable(nonBlank)));
   const base = {
     id: field('id', nonBlank),
     name: field('name', nonBlank),
     groupId: field('groupId', nullable(nonBlank)),
+    ...(frameId === undefined ? {} : { frameId }),
     x: field('x', finite),
     y: field('y', finite),
     width: field('width', nonNegative),
@@ -173,9 +175,11 @@ function element(value: unknown, path: string): CanvasElement {
     case 'line':
     case 'arrow': {
       const connectorLabel = field('label', optional(label));
+      const labelOffset = field('labelOffset', optional(point));
       return {
         ...base, type,
         ...(connectorLabel === undefined ? {} : { label: connectorLabel }),
+        ...(labelOffset === undefined ? {} : { labelOffset }),
         startPoint: field('startPoint', point),
         endPoint: field('endPoint', point),
         startBinding: field('startBinding', nullable(binding)),
@@ -242,11 +246,16 @@ function groups(value: unknown, path: string): Record<string, ElementGroup> {
 function checkReferences(doc: DocumentSchema): void {
   const ids = new Set<string>();
   const shapes = new Set<string>();
+  const frames = new Set(doc.elements.filter(el => el.type === 'frame').map(el => el.id));
   for (const [i, el] of doc.elements.entries()) {
     const path = `文档.elements[${i}]`;
     if (ids.has(el.id)) invalid(`${path}.id`, '元素编号重复');
     ids.add(el.id);
     if (isConnectableShape(el)) shapes.add(el.id);
+    if (el.frameId !== undefined && el.frameId !== null) {
+      if (el.type === 'frame') invalid(`${path}.frameId`, '容器不能嵌套或归属自身');
+      if (!frames.has(el.frameId)) invalid(`${path}.frameId`, '所属容器不存在');
+    }
     if (el.groupId !== null && !Object.hasOwn(doc.groups, el.groupId)) {
       invalid(`${path}.groupId`, '引用的分组不存在');
     }

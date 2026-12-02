@@ -12,6 +12,7 @@ import {
 import { restoreDraftForTab, saveDraftToStorage } from '../core/io/serializer';
 import { cloneFragment, validateFragment } from '../core/fragments/vectorFragment';
 import { plainTextFragment } from '../core/fragments/plainText';
+import { carryFrameTranslations, elementInsideFrame, expandFrameSelection, getFrameContentIds, normalizeFrameOrder, putFrameBehindMembers, translateElement } from '../core/frames/membership';
 import { cloneElementsWithOffset, createDefaultDocument, createElement, createId } from '../core/model/factory';
 import type {
   CanvasElement, DocumentSchema, DocumentSnapshot, ElementGroup, HistoryState, ViewportState,
@@ -38,7 +39,8 @@ function validIds(ids: string[], elements: CanvasElement[]) {
 
 // Older files and autosaves may still have bounds from the previous routing algorithm.
 function syncLoadedDocument(doc: DocumentSchema): DocumentSchema {
-  const elements = syncBoundConnectors(doc.elements, new Set(doc.elements.map(el => el.id)));
+  const ordered = normalizeFrameOrder(doc.elements);
+  const elements = syncBoundConnectors(ordered, new Set(ordered.map(el => el.id)));
   return elements === doc.elements ? doc : { ...doc, elements };
 }
 
@@ -84,17 +86,28 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       finishPendingTransaction?: boolean;
       selection?: string[];
       editingElementId?: string | null;
+      carryFrameMembers?: boolean;
     } = {},
   ) {
     const { document, history: currentHistory } = get();
-    const elements = patch.elements ?? document.elements;
+    let elements = normalizeFrameOrder(patch.elements ?? document.elements);
+    if (elements.length === document.elements.length && elements.every((element, index) => element === document.elements[index])) elements = document.elements;
     const groups = patch.groups ?? document.groups;
     if (elements === document.elements && groups === document.groups) return;
+    let changedIds = options.changedIds;
+    if (changedIds && options.carryFrameMembers !== false) {
+      const carried = carryFrameTranslations(document.elements, elements, changedIds);
+      if (carried !== elements) {
+        changedIds = new Set(changedIds);
+        carried.forEach((element, index) => { if (element !== elements[index]) changedIds!.add(element.id); });
+        elements = carried;
+      }
+    }
     const history = options.finishPendingTransaction ? commitHistoryTransaction(currentHistory, document) : currentHistory;
     set({
       document: {
         ...document, groups, updatedAt: new Date().toISOString(),
-        elements: options.changedIds ? syncBoundConnectors(elements, options.changedIds, document.elements) : elements,
+        elements: changedIds ? syncBoundConnectors(elements, changedIds, document.elements) : elements,
       },
       history: history.pendingSnapshot === null && options.recordHistory !== false
         ? pushHistory(history, document) : history,
@@ -104,7 +117,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
   }
 
   function updateById(
-    ids: string[], updater: (el: CanvasElement) => CanvasElement, recordHistory = true,
+    ids: string[], updater: (el: CanvasElement) => CanvasElement, recordHistory = true, carryFrameMembers = true,
   ) {
     const targets = new Set(ids);
     const changedIds = new Set<string>();
@@ -114,7 +127,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       if (updated !== el) changedIds.add(el.id);
       return updated;
     });
-    if (changedIds.size) edit({ elements }, { changedIds, recordHistory });
+    if (changedIds.size) edit({ elements }, { changedIds, recordHistory, carryFrameMembers });
   }
 
   function layout(elements: CanvasElement[]) {
@@ -236,22 +249,30 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       });
     },
     updateElements(ids, updater, options) {
-      updateById(ids, el => el.locked ? el : updater(el), options?.recordHistory);
+      updateById(ids, el => el.locked ? el : updater(el), options?.recordHistory, options?.carryFrameMembers);
     },
     deleteElements(ids = get().selectedIds) {
       const { document, selectedIds, editingElementId } = get();
       const targets = new Set(ids);
       const removed = document.elements.filter(el => targets.has(el.id) && !el.locked);
       if (!removed.length) return;
-      const changedIds = new Set(removed.map(el => el.id));
-      const elements = document.elements.filter(el => !changedIds.has(el.id));
+      const removedIds = new Set(removed.map(el => el.id));
+      const removedFrames = new Set(removed.filter(el => el.type === 'frame').map(el => el.id));
+      const changedIds = new Set(removedIds);
+      const elements = document.elements.filter(el => !removedIds.has(el.id)).map(el => {
+        if (el.frameId == null || !removedFrames.has(el.frameId)) return el;
+        changedIds.add(el.id);
+        return { ...el, frameId: null };
+      });
       edit(dissolveSmallGroups(elements, document.groups, groupIds(removed)), {
-        changedIds, selection: selectedIds.filter(id => !changedIds.has(id)),
-        editingElementId: editingElementId && changedIds.has(editingElementId) ? null : editingElementId,
+        changedIds, selection: selectedIds.filter(id => !removedIds.has(id)),
+        editingElementId: editingElementId && removedIds.has(editingElementId) ? null : editingElementId,
       });
     },
     copySelection() {
-      const elements = selectedElements(get());
+      const { document, selectedIds } = get();
+      const ids = new Set(expandFrameSelection(document.elements, selectedIds));
+      const elements = document.elements.filter(el => ids.has(el.id));
       if (elements.length) {
         set({ clipboard: cloneElementsWithOffset(elements, get().document.groups, { x: 0, y: 0 }) });
       }
@@ -274,7 +295,42 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       return fragment ? get().insertFragment(fragment, point) : false;
     },
     duplicateSelection() {
-      insertCopies({ elements: selectedElements(get()), groups: get().document.groups });
+      const { document, selectedIds } = get();
+      const ids = new Set(expandFrameSelection(document.elements, selectedIds));
+      insertCopies({ elements: document.elements.filter(el => ids.has(el.id)), groups: document.groups });
+    },
+    assignSelectionToFrame(frameId) {
+      const { document, selectedIds } = get();
+      const frame = frameId === null ? null : document.elements.find(el => el.id === frameId && el.type === 'frame');
+      if (frameId !== null && (!frame || frame.locked)) return;
+      const selected = new Set(selectedIds);
+      const changedIds = new Set<string>();
+      const assigned = document.elements.map(el => {
+        if (!selected.has(el.id) || el.type === 'frame' || el.locked || (el.frameId ?? null) === frameId) return el;
+        changedIds.add(el.id);
+        return { ...el, frameId };
+      });
+      if (!changedIds.size) return;
+      const elements = frameId === null ? assigned : putFrameBehindMembers(assigned, frameId);
+      edit({ elements }, { changedIds });
+    },
+    collectFrameMembers(frameId) {
+      const { document } = get();
+      const frame = document.elements.find(el => el.id === frameId && el.type === 'frame');
+      if (!frame || frame.type !== 'frame' || frame.locked) return;
+      const changedIds = new Set<string>();
+      const assigned = document.elements.map(el => {
+        if (el.locked || !el.visible || el.frameId != null || !elementInsideFrame(el, frame)) return el;
+        changedIds.add(el.id);
+        return { ...el, frameId };
+      });
+      if (!changedIds.size) return;
+      edit({ elements: putFrameBehindMembers(assigned, frameId) }, { changedIds });
+    },
+    selectFrameContent(frameId, includeFrame = true) {
+      const { elements } = get().document;
+      const ids = new Set(getFrameContentIds(elements, frameId, includeFrame));
+      set({ selectedIds: elements.filter(el => ids.has(el.id) && el.visible && !el.locked).map(el => el.id), activeTool: 'select' });
     },
     extendFromAnchor(sourceId, side) {
       const { elements } = get().document;
@@ -287,6 +343,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       };
       const arrow = createElement('arrow', {
         x: source.x, y: source.y, routeMode: 'orthogonal',
+        ...(source.frameId === undefined ? {} : { frameId: source.frameId }),
         startBinding: { elementId: sourceId, side: startSide }, endBinding: { elementId: node.id, side: endSide },
       });
       edit({ elements: [...elements, arrow, node] }, {
@@ -297,17 +354,10 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
 
     moveSelection(dx, dy, options) {
       if ((!dx && !dy) || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
-      get().updateElements(get().selectedIds, el => {
-        const position = { x: el.x + dx, y: el.y + dy };
-        if (el.type === 'line' || el.type === 'arrow') {
-          return {
-            ...el, ...position,
-            startPoint: { x: el.startPoint.x + dx, y: el.startPoint.y + dy },
-            endPoint: { x: el.endPoint.x + dx, y: el.endPoint.y + dy },
-          };
-        }
-        return { ...el, ...position };
-      }, options);
+      const { document, selectedIds } = get();
+      const selected = new Set(selectedIds);
+      const movable = document.elements.filter(el => selected.has(el.id) && !el.locked).map(el => el.id);
+      get().updateElements(expandFrameSelection(document.elements, movable), el => translateElement(el, { x: dx, y: dy }), options);
     },
     alignSelection(direction) {
       const { document, selectedIds } = get();

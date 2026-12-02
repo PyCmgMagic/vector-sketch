@@ -3,6 +3,7 @@ import { isConnectableShape } from '../../core/connectors/anchors';
 import { getElementCenter, rotatePoint } from '../../core/geometry/bounds';
 import { resizeImageDimension } from '../../core/geometry/imageAspect';
 import { scaleFreehandPoints } from '../../core/geometry/transform';
+import { transformLabelOffset } from '../../core/geometry/labelOffset';
 import { DEFAULT_CONNECTOR_LABEL_WIDTH, fitShapeToText, labelPadding } from '../../core/text/layout';
 import type {
   ArrowHead, Bounds, CanvasElement, ConnectableShapeElement, ConnectorElement, FontFamilyKey, Point, RouteMode, ShapeLabel,
@@ -10,6 +11,7 @@ import type {
 import { useEditorStore } from '../../store/useEditorStore';
 import { button, ColorField, control, NumberField, row, Section, SelectField, useFieldTransaction } from './Fields';
 import { ImageProperties } from './ImageProperties';
+import { ConnectorLabelPosition } from './ConnectorLabelPosition';
 
 type LabeledElement = ConnectableShapeElement | ConnectorElement;
 
@@ -38,8 +40,12 @@ function transformConnector(el: ConnectorElement, field: Dimension, value: numbe
   }
   const startPoint = transform(el.startPoint, false);
   const endPoint = transform(el.endPoint, true);
+  const labelOffset = field === 'rotation' ? transformLabelOffset(el.labelOffset, 1, 1, value - el.rotation)
+    : field === 'width' ? transformLabelOffset(el.labelOffset, el.width ? value / el.width : 1, 1)
+      : field === 'height' ? transformLabelOffset(el.labelOffset, 1, el.height ? value / el.height : 1)
+        : el.labelOffset;
   return {
-    ...el, [field]: value, startPoint, endPoint,
+    ...el, [field]: value, startPoint, endPoint, ...(labelOffset ? { labelOffset } : {}),
     startBinding: startPoint.x === el.startPoint.x && startPoint.y === el.startPoint.y ? el.startBinding : null,
     endBinding: endPoint.x === el.endPoint.x && endPoint.y === el.endPoint.y ? el.endBinding : null,
   };
@@ -66,7 +72,8 @@ export function TransformFields({ element }: { element: CanvasElement }) {
     <div className="grid grid-cols-2 gap-2">
       {fields.map(([field, label]) => <NumberField key={field} label={label} value={element[field]} integer
         unit={field === 'rotation' ? '°' : undefined} min={field === 'width' || field === 'height' ? 0 : undefined}
-        onCommit={value => update([element.id], el => transformElement(el, field, value))} />)}
+        onCommit={value => update([element.id], el => transformElement(el, field, value),
+          { carryFrameMembers: field === 'x' || field === 'y' })} />)}
       {(element.type === 'rect' || element.type === 'frame') && <NumberField label="圆角" min={0} value={element.cornerRadius} integer
         onCommit={cornerRadius => update([element.id], el => el.type === 'rect' || el.type === 'frame'
           ? { ...el, cornerRadius } : el)} />}
@@ -120,6 +127,7 @@ function LabelFields({ element }: { element: LabeledElement }) {
       <button type="button" className={button} disabled={!label.text.trim()}
         onClick={() => update([element.id], el => isConnectableShape(el) ? fitShapeToText(el) : el)}>适应文字</button>
     </div>}
+    {(element.type === 'line' || element.type === 'arrow') && <ConnectorLabelPosition element={element} />}
   </Section>;
 }
 
