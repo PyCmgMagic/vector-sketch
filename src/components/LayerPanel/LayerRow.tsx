@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from 'react';
+import { memo, useRef, useState, type DragEvent } from 'react';
 import {
   Circle, Database, Diamond, Eye, EyeOff, FileText, Frame, Hexagon, Image as ImageIcon, Lock, Minus,
   MoveUpRight, Pencil, RectangleHorizontal, Type, Unlock, type LucideIcon,
@@ -29,7 +29,7 @@ function dropSide(event: DragEvent<HTMLLIElement>) {
   return event.clientY < top + height / 2 ? 'above' : 'below';
 }
 
-export function LayerRow({ element, selected }: { element: CanvasElement; selected: boolean }) {
+export const LayerRow = memo(function LayerRow({ element, selected }: { element: CanvasElement; selected: boolean }) {
   const [renaming, setRenaming] = useState(false);
   const [dropMark, setDropMark] = useState<'above' | 'below' | null>(null);
   const nameButton = useRef<HTMLButtonElement>(null);
@@ -133,4 +133,4 @@ export function LayerRow({ element, selected }: { element: CanvasElement; select
       </button>
     </li>
   );
-}
+});

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { computeConnectorPathPoints, syncBoundConnectors } from '../core/connectors/router';
+import { computeConnectorPathPoints, computeConnectorSvgPath, syncBoundConnectors } from '../core/connectors/router';
 import * as obstacleRouting from '../core/connectors/obstacleRouting';
-import { createElement } from '../core/model/factory';
+import { generateCleanSvg } from '../core/io/exportSvg';
+import { toGrayscaleDocument } from '../core/io/grayscale';
+import { createDefaultDocument, createElement } from '../core/model/factory';
 import type { CanvasElement, ConnectorElement } from '../core/model/types';
 
 function edge(id: string, y: number, patch: Partial<ConnectorElement> = {}) {
@@ -77,4 +79,22 @@ describe('incremental route layout', () => {
     expect(changed[3]).toBe(original[3]);
     expect(changed).toEqual(routes([...moved]));
   });
+  it('reuses the editor paths for the minimap and color or grayscale SVG exports', () => {
+    const doc = createDefaultDocument();
+    doc.elements = syncBoundConnectors([edge('a', 0), edge('b', 0)]);
+    const [a, b] = doc.elements as ConnectorElement[];
+    const route = computeConnectorSvgPath(b, doc.elements);
+    const avoid = vi.spyOn(obstacleRouting, 'avoidObstacles');
+    const gray = toGrayscaleDocument(doc);
+    expect(computeConnectorSvgPath(gray.elements[1] as ConnectorElement, gray.elements)).toBe(route);
+    for (const colorMode of ['color', 'grayscale'] as const) {
+      expect(generateCleanSvg(doc, [b.id], { scope: 'selection', background: 'white', padding: 0, colorMode }))
+        .toContain('d="' + route.d + '"');
+    }
+    expect(computeConnectorSvgPath(a, doc.elements)).not.toBe(route);
+    expect(avoid).not.toHaveBeenCalled();
+    const grayLookup = new Map(gray.elements.map(el => [el.id, el]));
+    expect(computeConnectorSvgPath(gray.elements[1] as ConnectorElement, grayLookup)).toEqual(route);
+  });
+
 });

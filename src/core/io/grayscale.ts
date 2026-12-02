@@ -1,3 +1,4 @@
+import { shareConnectorGeometry } from '../connectors/router';
 import { COLOR_PALETTES } from '../../presets/palettes';
 import type { CanvasElement, DocumentSchema } from '../model/types';
 
@@ -73,7 +74,7 @@ function colorKey(value: string) {
   return color.startsWith('#') ? color.slice(0, 7) : color;
 }
 
-export function toGrayscaleElement(element: CanvasElement): CanvasElement {
+function projectElement(element: CanvasElement): CanvasElement {
   const { style } = element;
   const pair = stylePairs.get(`${colorKey(style.stroke)}/${colorKey(style.fill)}`);
   const printStyle = { ...style,
@@ -89,7 +90,19 @@ export function toGrayscaleElement(element: CanvasElement): CanvasElement {
   return { ...element, style: printStyle };
 }
 
+const projections = new WeakMap<CanvasElement, CanvasElement>();
+
+export function toGrayscaleElement(element: CanvasElement): CanvasElement {
+  let projected = projections.get(element);
+  if (!projected) {
+    projected = projectElement(element);
+    projections.set(element, projected);
+  }
+  return projected;
+}
+
 export function toGrayscaleDocument(doc: DocumentSchema): DocumentSchema {
-  return { ...doc, canvas: { ...doc.canvas, background: grayscalePaint(doc.canvas.background) },
-    elements: doc.elements.map(toGrayscaleElement) };
+  const elements = doc.elements.map(toGrayscaleElement);
+  shareConnectorGeometry(doc.elements, elements);
+  return { ...doc, canvas: { ...doc.canvas, background: grayscalePaint(doc.canvas.background) }, elements };
 }

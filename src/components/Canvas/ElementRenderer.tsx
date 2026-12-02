@@ -169,8 +169,14 @@ export const ElementRenderer = memo(function ElementRenderer({ element, elements
   // connectors can change when another element moves.
   switch (next.element.type) {
     case 'line':
-    case 'arrow':
-      return previous.elements === next.elements && previous.zoom === next.zoom;
+    case 'arrow': {
+      if (previous.zoom !== next.zoom) return false;
+      if (previous.elements === next.elements) return true;
+      const before = computeConnectorSvgPath(next.element, previous.elements);
+      const after = computeConnectorSvgPath(next.element, next.elements);
+      return before === after || (before.d === after.d
+        && before.midpoint.x === after.midpoint.x && before.midpoint.y === after.midpoint.y);
+    }
     case 'freehand':
       return previous.zoom === next.zoom;
     default:

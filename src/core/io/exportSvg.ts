@@ -192,7 +192,7 @@ function labelCapsule(label: ShapeLabel, el: CanvasElement, bounds: Extents, pos
   return rect + textMarkup(label, el, bounds, 'label', 'normal', { x: x + width / 2, y: y + height / 2 })
 }
 
-function render(el: CanvasElement, shapes: Map<string, CanvasElement>, bounds: Extents, markers: Markers, background: string): string {
+function render(el: CanvasElement, elements: CanvasElement[], bounds: Extents, markers: Markers, background: string): string {
   const { x, y, width, height, style } = el
   const { cx, cy, cos, sin, rotate } = rotation(el)
   const hx = width / 2, hy = height / 2
@@ -271,7 +271,7 @@ function render(el: CanvasElement, shapes: Map<string, CanvasElement>, bounds: E
     case 'line':
     case 'arrow': {
       // Both bound and free connector endpoints are already in world space.
-      const points = computeConnectorPathPoints(el, shapes)
+      const points = computeConnectorPathPoints(el, elements)
       const routeBounds = computeConnectorBounds(points, el.routeMode)
       flatPath = routeBounds.width === 0 || routeBounds.height === 0
       bounds.add({ x: routeBounds.x, y: routeBounds.y }, radius)
@@ -280,7 +280,7 @@ function render(el: CanvasElement, shapes: Map<string, CanvasElement>, bounds: E
       boundHead(bounds, el.startHead, points[0], points[1] ?? points[0], radius * 2)
       boundHead(bounds, el.endHead, points[n - 1], points[n - 2] ?? points[0], radius * 2)
       const heads = markers.reference(el.startHead, style.stroke, 'start') + markers.reference(el.endHead, style.stroke, 'end')
-      const { d, midpoint } = computeConnectorSvgPath(el, shapes)
+      const { d, midpoint } = computeConnectorSvgPath(el, elements)
       body = `<path d="${d}" ${styleAttributes(style, 'none')}${heads}/>`
       if (el.label?.text.trim()) {
         body += labelCapsule(el.label, { ...el, rotation: 0 }, bounds, midpoint, 'center', background)
@@ -308,14 +308,13 @@ export function generateCleanSvg(source: DocumentSchema, selectedIds: string[],
   const monochrome = options.colorMode === 'grayscale'
   const doc = monochrome ? toGrayscaleDocument(source) : source
   const selection = new Set(selectedIds)
-  const shapes = new Map(doc.elements.map(el => [el.id, el]))
   const bounds = new Extents()
   const markers = new Markers()
   const visible = doc.elements.filter(el => el.visible && (options.scope === 'all' || selection.has(el.id)))
   const content = visible.map(el => {
-    if (!el.style.shadow) return render(el, shapes, bounds, markers, doc.canvas.background)
+    if (!el.style.shadow) return render(el, doc.elements, bounds, markers, doc.canvas.background)
     const local = new Extents()
-    const svg = render(el, shapes, local, markers, doc.canvas.background)
+    const svg = render(el, doc.elements, local, markers, doc.canvas.background)
     // Include the visible footprint of the six-pixel blur and its four-pixel offset.
     bounds.add({ x: local.left - 22, y: local.top - 22 })
     bounds.add({ x: local.right + 22, y: local.bottom + 22 })

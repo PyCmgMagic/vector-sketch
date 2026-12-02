@@ -1,7 +1,7 @@
 import { Map as MapIcon, Minimize2 } from 'lucide-react';
 import { memo, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
-import { computeConnectorPathPoints, connectorPathFromPoints } from '../../core/connectors/router';
+import { computeConnectorSvgPath } from '../../core/connectors/router';
 import { getUnionBounds, screenToWorld } from '../../core/geometry/bounds';
 import type { Bounds, CanvasElement, ViewportState } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
@@ -26,14 +26,12 @@ function mapViewBox(content: Bounds | null, view: Bounds) {
 }
 
 const MapArtwork = memo(function MapArtwork({ elements }: { elements: CanvasElement[] }) {
-  const lookup = new Map(elements.map(el => [el.id, el]));
   return elements.map(el => {
     if (!el.visible) return null;
     const { x, y, width, height, style } = el;
     const stroke = { stroke: paint(style.stroke), vectorEffect: 'non-scaling-stroke', strokeWidth: 1 } as const;
     if (el.type === 'line' || el.type === 'arrow') {
-      const points = computeConnectorPathPoints(el, lookup);
-      return <path key={el.id} d={connectorPathFromPoints(el.routeMode, points).d} fill="none" {...stroke} opacity={style.opacity} />;
+      return <path key={el.id} d={computeConnectorSvgPath(el, elements).d} fill="none" {...stroke} opacity={style.opacity} />;
     }
     const transform = el.rotation ? `rotate(${el.rotation} ${x + width / 2} ${y + height / 2})` : undefined;
     if (el.type === 'image') {

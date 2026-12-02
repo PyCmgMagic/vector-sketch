@@ -148,6 +148,22 @@ function routingScene(elements: ElementLookup): Scene {
   return scene;
 }
 
+const appearanceSources = new WeakMap<ConnectorElement, ConnectorElement>();
+const paintedScenes = new WeakSet<ElementLookup>();
+
+// A color-only projection has identical topology, sizes and label metrics.
+// Give the projected artwork the same geometry as the editable document.
+export function shareConnectorGeometry(source: CanvasElement[], painted: CanvasElement[]) {
+  scenes.set(painted, routingScene(source));
+  paintedScenes.add(painted);
+  for (const [i, el] of painted.entries()) {
+    const original = source[i];
+    if ((el.type === 'line' || el.type === 'arrow') && (original.type === 'line' || original.type === 'arrow')) {
+      appearanceSources.set(el, appearanceSources.get(original) ?? original);
+    }
+  }
+}
+
 function routedPoints(connector: ConnectorElement, start: Endpoint, end: Endpoint, scene: Scene, visited?: RouteRegion) {
   const preferred = route(connector.routeMode, start, end);
   return connector.routeMode === 'orthogonal'
@@ -176,6 +192,7 @@ const independentRoutes = new WeakMap<ConnectorElement, {
 
 // For a cubic the two interior points are its Bézier controls.
 export function computeConnectorPathPoints(connector: ConnectorElement, elements: ElementLookup): Point[] {
+  if (paintedScenes.has(elements)) connector = appearanceSources.get(connector) ?? connector;
   const scene = routingScene(elements);
   if (scene.orthogonal.get(connector.id) === connector) return laneRoutes(scene).get(connector.id)!;
   const startShape = connector.startBinding ? scene.shapes.get(connector.startBinding.elementId) : undefined;
@@ -223,13 +240,22 @@ function polylineMidpoint(points: Point[]): Point {
   return { ...points[0] };
 }
 
-export function computeConnectorSvgPath(connector: ConnectorElement, elements: ElementLookup): { d: string; midpoint: Point } {
+interface SvgRoute { d: string; midpoint: Point }
+const svgRoutes = new WeakMap<Point[], SvgRoute>();
+
+export function computeConnectorSvgPath(connector: ConnectorElement, elements: ElementLookup): SvgRoute {
+  if (paintedScenes.has(elements)) connector = appearanceSources.get(connector) ?? connector;
   const points = computeConnectorPathPoints(connector, elements);
-  const path = connectorPathFromPoints(connector.routeMode, points);
+  let path = svgRoutes.get(points);
+  if (!path) {
+    path = connectorPathFromPoints(connector.routeMode, points);
+    svgRoutes.set(points, path);
+  }
   const scene = routingScene(elements);
   if (connector.label?.text.trim() && scene.orthogonal.get(connector.id) === connector) {
     scene.labels ??= placeConnectorLabels(laneRoutes(scene), scene.orthogonal, scene.obstacles, polylineMidpoint);
-    path.midpoint = scene.labels.get(connector.id)!;
+    const center = scene.labels.get(connector.id)!;
+    if (!samePoint(center, path.midpoint)) return { ...path, midpoint: center };
   }
   return path;
 }
