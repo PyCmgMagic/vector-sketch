@@ -32,11 +32,27 @@ const navigationFixture = () => drawing('绑定邻居导航', [
   await fs.mkdir(output, { recursive: true });
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
-  const page = await context.newPage(); page.setDefaultTimeout(10000);
-  const errors = []; page.on('pageerror', error => errors.push(error.message));
-  const ui = editor(page, output);
+  const errors = [], scenarios = [];
+  let page, ui, palette, inline;
+  async function startScenario(name) {
+    if (page) await page.close();
+    page = await context.newPage(); page.setDefaultTimeout(10000);
+    page.on('pageerror', error => errors.push(`${name}: ${error.message}`));
+    const scenario = { name, downloads: 0 }; scenarios.push(scenario);
+    page.on('download', () => { scenario.downloads += 1; });
+    const directory = path.join(output, name); await fs.mkdir(directory, { recursive: true });
+    const current = editor(page, directory);
+    // Chromium throttles rapid downloads from a single page. Independent user
+    // scenarios keep their own history and artifacts, below that browser limit.
+    ui = { ...current, save: async () => {
+      assert(scenario.downloads < 8, `${name} exceeded its per-page download budget; split the scenario`);
+      return current.save();
+    } };
+    palette = page.getByRole('dialog', { name: '命令菜单', exact: true });
+    inline = page.locator('[data-inline-editor]');
+    await page.goto(process.argv[2] || 'http://127.0.0.1:5189'); await ui.canvas.waitFor();
+  }
   const key = async value => { await ui.focusCanvas(); await page.keyboard.press(value); };
-  const palette = page.getByRole('dialog', { name: '命令菜单', exact: true });
   async function runMenuCommand(search, id) {
     await ui.button('命令菜单').click();
     const query = page.getByRole('combobox', { name: '搜索命令', exact: true });
@@ -69,7 +85,7 @@ const navigationFixture = () => drawing('绑定邻居导航', [
     }, id);
   }
   try {
-    await page.goto(process.argv[2] || 'http://127.0.0.1:5189'); await ui.canvas.waitFor();
+    await startScenario('01-extension-history');
     await ui.load(fixture()); const original = await ui.save();
     await layer(original, 'source').click();
     await key('Control+ArrowRight'); await waitCount(4);
@@ -100,8 +116,8 @@ const navigationFixture = () => drawing('绑定邻居导航', [
     await key('Control+Shift+z'); await waitCount(4);
     await key('Control+Shift+z'); await waitCount(6); assert.deepEqual((await ui.save()).elements, chain.elements);
 
+    await startScenario('02-text-roundtrip'); await ui.load({ ...chain, name: '键盘文字编辑' });
     await layer(chain, secondNode.id).click(); await key('Enter');
-    const inline = page.locator('[data-inline-editor]');
     await inline.waitFor(); await inline.fill('汇总结果');
     await inline.press('Control+ArrowRight'); await inline.press('Alt+ArrowLeft');
     assert.equal(await ui.canvas.locator('g[data-element-id][aria-label]').count(), 6);
@@ -123,6 +139,7 @@ const navigationFixture = () => drawing('绑定邻居导航', [
     await ui.clearNotices(); await page.screenshot({ path: path.join(output, 'keyboard-chain.png') });
     console.log('PASS Ctrl/Meta 连续延伸、节点样式与容器继承、两条绑定边、逐步撤销、Enter 编辑和文件往返');
 
+    await startScenario('03-navigation-history'); await ui.load(savedChain);
     await ui.load(navigationFixture()); const navigation = await ui.save();
     await layer(navigation, 'nav-source').click(); await key('Alt+ArrowRight');
     await assertSelected(navigation, 'locked-neighbor'); await assertInCanvas('locked-neighbor');
@@ -134,6 +151,7 @@ const navigationFixture = () => drawing('绑定邻居导航', [
     await key('Control+Shift+z'); const restoredNavigation = await ui.save();
     assert.deepEqual(restoredNavigation.elements, navigation.elements);
 
+    await startScenario('04-selection-guards'); await ui.load(navigation);
     for (const id of ['locked-neighbor', 'hidden']) {
       await layer(navigation, id).click(); await key('Control+ArrowRight'); await key('Meta+ArrowDown'); await key('Enter');
       assert.equal(await inline.count(), 0, `${id} must not enter editing`);
@@ -146,6 +164,8 @@ const navigationFixture = () => drawing('绑定邻居导航', [
     await key('Control+ArrowRight'); await key('Enter');
     assert.equal(await inline.count(), 0); assert.deepEqual((await ui.save()).elements, navigation.elements);
 
+    await startScenario('05-input-and-nudge'); await ui.load(navigation);
+    const inputBaseline = await ui.save();
     await layer(navigation, 'nav-source').click(); await ui.focusCanvas();
     for (const payload of [
       { key: 'ArrowRight', ctrlKey: true, repeat: true },
@@ -159,7 +179,7 @@ const navigationFixture = () => drawing('绑定邻居导航', [
     const search = page.getByRole('searchbox', { name: '搜索图层名称或类型', exact: true });
     await search.fill('nav-source'); await search.press('Control+ArrowRight'); await search.press('Alt+ArrowDown');
     await search.press('Enter'); assert.equal(await inline.count(), 0); await search.fill('');
-    assert.deepEqual(await ui.save(), restoredNavigation, 'Inputs, IME and repeated keydown must not create or edit nodes');
+    assert.deepEqual(await ui.save(), inputBaseline, 'Inputs, IME and repeated keydown must not create or edit nodes');
 
     await key('ArrowRight'); await key('Shift+ArrowDown');
     const nudged = await ui.save();
@@ -170,12 +190,13 @@ const navigationFixture = () => drawing('绑定邻居导航', [
     assert.deepEqual((await ui.save()).elements, navigation.elements, 'Plain arrow nudges retain their existing undo behavior');
     console.log('PASS 真实绑定邻居优先、锁定节点导航与视口定位、不改文档/历史、锁定/隐藏/Frame/多选保护、输入/IME/长按保护、普通方向微调');
 
+    await startScenario('06-menu-extension-navigation');
     await ui.load({ ...fixture(), name: '命令菜单流程' }); const menuOriginal = await ui.save();
     await layer(menuOriginal, 'source').click();
     await runMenuCommand('extend right', 'extend-right'); await waitCount(4);
-    const menuExtended = await ui.save();
-    const menuNode = menuExtended.elements.find(item => item.type === 'rect' && item.id !== 'source');
-    const menuWire = menuExtended.elements.find(item => item.type === 'arrow');
+    let menuExtended = await ui.save();
+    let menuNode = menuExtended.elements.find(item => item.type === 'rect' && item.id !== 'source');
+    let menuWire = menuExtended.elements.find(item => item.type === 'arrow');
     assert(menuNode && menuWire); await assertSelected(menuExtended, menuNode.id); await assertInCanvas(menuNode.id);
     assert.deepEqual({ ...menuNode, id: firstNode.id }, firstNode, 'Menu and keyboard extension must produce equivalent nodes');
     assert.deepEqual(menuWire.startBinding, { elementId: 'source', side: 'right' });
@@ -189,7 +210,13 @@ const navigationFixture = () => drawing('绑定邻居导航', [
     await key('Control+Shift+z'); await waitCount(4);
     assert.deepEqual((await ui.save()).elements, menuExtended.elements);
 
-    await layer(menuExtended, menuNode.id).click();
+    await startScenario('07-menu-edit-history'); await ui.load(menuOriginal);
+    await layer(menuOriginal, 'source').click();
+    await runMenuCommand('extend right', 'extend-right'); await waitCount(4);
+    menuExtended = await ui.save();
+    menuNode = menuExtended.elements.find(item => item.type === 'rect' && item.id !== 'source');
+    menuWire = menuExtended.elements.find(item => item.type === 'arrow');
+    assert(menuNode && menuWire); await assertSelected(menuExtended, menuNode.id);
     await runMenuCommand('编辑文字', 'edit-label'); await inline.waitFor();
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert(await inline.evaluate(element => element === document.activeElement), 'Palette teardown must leave focus in the inline editor');
@@ -203,8 +230,10 @@ const navigationFixture = () => drawing('绑定邻居导航', [
     assert.deepEqual((await ui.save()).elements, menuEdited.elements);
     assert.deepEqual(errors, []);
     console.log('PASS 命令菜单 extend right / navigate left / 编辑文字、键盘鼠标入口等价、编辑器焦点交接、延伸与文字各自单步撤销');
+    assert(scenarios.every(scenario => scenario.downloads <= 8));
+    console.log(`PASS 独立场景每页下载次数：${scenarios.map(scenario => `${scenario.name}=${scenario.downloads}`).join(', ')}`);
   } catch (error) {
-    await page.screenshot({ path: path.join(output, 'failure.png'), fullPage: true }).catch(() => {});
+    if (page) await page.screenshot({ path: path.join(output, 'failure.png'), fullPage: true }).catch(() => {});
     console.error(error); process.exitCode = 1;
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

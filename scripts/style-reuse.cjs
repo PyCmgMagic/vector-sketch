@@ -25,22 +25,41 @@ const withoutVisuals = element => {
   return result;
 };
 
+// Observe rendered artwork for intermediate checks. Downloading a file for
+// every assertion can exceed Chromium's ten-download burst limit on fast CI.
+// Canonical attributes keep React's insertion order out of the comparison.
+function renderedScene(expected) {
+  const snapshot = node => node.nodeType === Node.ELEMENT_NODE
+    ? { tag: node.nodeName, attributes: [...node.attributes].map(attribute => [attribute.name, attribute.value])
+      .sort(([a], [b]) => a.localeCompare(b)), children: [...node.childNodes].map(snapshot) }
+    : node.textContent;
+  const nodes = document.querySelector('[role="group"][aria-label="矢量绘图画布"]')
+    .querySelectorAll('g[data-element-id][aria-label]');
+  const scene = [...nodes].map(snapshot);
+  return expected ? JSON.stringify(scene) === JSON.stringify(expected) : scene;
+}
+
 (async () => {
   await fs.mkdir(output, { recursive: true });
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const page = await context.newPage(); page.setDefaultTimeout(10000);
   const errors = []; page.on('pageerror', error => errors.push(error.message));
+  let downloads = 0; page.on('download', () => { downloads++; });
   const ui = editor(page, output);
   const layer = id => ui.button(`${id}（矩形）`);
   const key = async shortcut => { await ui.focusCanvas(); await page.keyboard.press(shortcut); };
+  const scene = () => page.evaluate(renderedScene);
+  const assertScene = expected => page.waitForFunction(renderedScene, expected);
   try {
     await page.goto(process.argv[2] || 'http://127.0.0.1:5189'); await ui.canvas.waitFor();
     await ui.load(fixture()); const original = await ui.save();
+    const originalScene = await scene();
     await layer('reference').click(); await ui.button('复制样式').click();
     assert.match(await page.getByRole('status', { name: '样式剪贴板' }).innerText(), /reference/);
     await layer('target').click(); await ui.button('粘贴样式').click();
     const styled = await ui.save();
+    const styledScene = await scene();
     assert.deepEqual(find(styled, 'target').style, find(original, 'reference').style);
     assert.deepEqual(withoutVisuals(find(styled, 'target')), withoutVisuals(find(original, 'target')));
     assert.deepEqual(find(styled, 'edge'), find(original, 'edge'));
@@ -48,37 +67,38 @@ const withoutVisuals = element => {
     assert.equal(find(styled, 'target').label.padding, 9);
     assert.equal(find(styled, 'target').label.maxWidth, 90);
     assert(await ui.button('粘贴样式').isDisabled());
-    await key('Control+z'); assert.deepEqual((await ui.save()).elements, original.elements);
-    await key('Control+Shift+z'); assert.deepEqual((await ui.save()).elements, styled.elements);
+    await key('Control+z'); await assertScene(originalScene);
+    await key('Control+Shift+z'); await assertScene(styledScene);
     await key('Control+Alt+v');
-    await key('Control+z'); assert.deepEqual((await ui.save()).elements, original.elements, 'Repeated paste must not add history');
+    await key('Control+z'); await assertScene(originalScene); // One undo proves repeated paste added no history.
     console.log('PASS 样式按钮只改外观，保留文字/布局/绑定；一次撤销重做，重复粘贴无多余历史');
 
     await layer('reference').click(); await key('Control+Alt+c');
     await layer('target').click();
     await ui.canvas.dispatchEvent('keydown', { key: 'v', code: 'KeyV', ctrlKey: true, altKey: true, isComposing: true });
     await ui.canvas.dispatchEvent('keydown', { key: 'v', code: 'KeyV', ctrlKey: true, altKey: true, repeat: true });
-    assert.deepEqual(find(await ui.save(), 'target'), find(original, 'target'));
+    await assertScene(originalScene);
     const title = page.getByRole('textbox', { name: '文档标题', exact: true });
     await title.focus(); await title.press('Control+Alt+v');
-    assert.deepEqual(find(await ui.save(), 'target'), find(original, 'target'));
+    await assertScene(originalScene);
     await ui.button('导出').click(); await page.keyboard.press('Control+Alt+v'); await page.keyboard.press('Escape');
-    assert.deepEqual(find(await ui.save(), 'target'), find(original, 'target'));
+    await assertScene(originalScene);
     await ui.node('target').click({ button: 'right' }); await page.keyboard.press('Control+Alt+v'); await page.keyboard.press('Escape');
-    assert.deepEqual(find(await ui.save(), 'target'), find(original, 'target'));
+    await assertScene(originalScene);
     await layer('target').click();
     await layer('second').click({ modifiers: ['Shift'] });
     await layer('locked').click({ modifiers: ['Shift'] });
     await layer('hidden').click({ modifiers: ['Shift'] });
     assert(await ui.button('复制样式').isDisabled());
     await key('Control+Alt+v'); const mixed = await ui.save();
+    const mixedScene = await scene();
     for (const id of ['target', 'second']) {
       assert.deepEqual(find(mixed, id).style, find(original, 'reference').style);
       assert.deepEqual(withoutVisuals(find(mixed, id)), withoutVisuals(find(original, id)));
     }
     for (const id of ['locked', 'hidden', 'edge']) assert.deepEqual(find(mixed, id), find(original, id));
-    await key('Control+z'); assert.deepEqual((await ui.save()).elements, original.elements);
-    await key('Control+Shift+z'); assert.deepEqual((await ui.save()).elements, mixed.elements);
+    await key('Control+z'); await assertScene(originalScene);
+    await key('Control+Shift+z'); await assertScene(mixedScene);
     await ui.clearNotices(); await page.screenshot({ path: path.join(output, 'style-desktop.png') });
     console.log('PASS 样式快捷键、多选锁定/隐藏保护、IME/输入/模态/菜单/repeat屏蔽');
 
@@ -106,6 +126,7 @@ const withoutVisuals = element => {
     assert.match(svg, /fill="#D1FAE5"/i);
     assert.match(svg, /stroke="#006644"/i);
     assert.match(svg, /新的报告模块/);
+    assert.equal(downloads, 6, 'Keep the five JSON checkpoints and SVG export below Chromium’s per-page burst limit');
     assert.deepEqual(errors, []);
     console.log('PASS 样式跨文档复用、文件重开、SVG外观与标签、暗色窄屏与可访问状态，无浏览器未捕获异常');
   } catch (error) {
