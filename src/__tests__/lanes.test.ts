@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { allocateOrthogonalLanes, type LaneInput } from '../core/connectors/lanes';
-import { obstacleBox, segmentCrossesObstacle } from '../core/connectors/obstacleRouting';
+import { LaneAllocator, type LaneInput } from '../core/connectors/lanes';
+import { obstacleBox, segmentCrossesObstacle, type Obstacle } from '../core/connectors/obstacleRouting';
 import { textLayout } from '../components/Canvas/textLayout';
 import { computeConnectorBounds, computeConnectorPathPoints, computeConnectorSvgPath, syncBoundConnectors } from '../core/connectors/router';
 import { generateCleanSvg } from '../core/io/exportSvg';
@@ -13,6 +13,17 @@ function wire(id: string, points = [p(0, 0), p(200, 0)]): LaneInput {
   const edge = createElement('arrow', { id, x: start.x, y: start.y, startPoint: start, endPoint: end,
     routeMode: 'orthogonal' }) as ConnectorElement;
   return { edge, points, start: { point: start, stub: start }, end: { point: end, stub: end } };
+}
+
+function allocateOrthogonalLanes(inputs: LaneInput[], obstacles: Obstacle[]) {
+  const allocator = new LaneAllocator(obstacles);
+  const routes = new Map<string, Point[]>();
+  for (const input of [...inputs].sort((a, b) => a.edge.id.localeCompare(b.edge.id))) {
+    const points = allocator.route(input);
+    routes.set(input.edge.id, points);
+    allocator.reserve(input.edge, points);
+  }
+  return routes;
 }
 
 function trunk(points: Point[], horizontal = true): number {

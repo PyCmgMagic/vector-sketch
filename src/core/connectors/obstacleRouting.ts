@@ -1,3 +1,4 @@
+import type { RouteRegion } from './routeRegion';
 import type { Bounds, Point } from '../model/types';
 
 export interface Port { point: Point; stub: Point }
@@ -50,7 +51,7 @@ export function compactOrthogonalPath(points: Point[]) {
   return result;
 }
 
-function exitPoint(port: Port, owner: Obstacle | undefined, obstacles: Obstacle[]): Point {
+function exitPoint(port: Port, owner: Obstacle | undefined, obstacles: Obstacle[], visited?: RouteRegion): Point {
   const { point, stub } = port;
   const axis = stub.x !== point.x ? 'x' : 'y';
   const direction = Math.sign(stub[axis] - point[axis]);
@@ -61,6 +62,7 @@ function exitPoint(port: Port, owner: Obstacle | undefined, obstacles: Obstacle[
   let distance = Math.abs(stub[axis] - point[axis]);
   if (owner) distance = Math.max(distance, direction * (owner[direction > 0 ? far : near] - point[axis]));
   const exit = { ...point, [axis]: point[axis] + distance * direction };
+  visited?.include([point, exit]);
   for (const obstacle of obstacles) {
     if (segmentCrossesObstacle(obstacle, point, exit)) {
       const edge = obstacle[direction > 0 ? near : far];
@@ -153,7 +155,7 @@ function findChannel(start: Port, end: Port, boxes: Obstacle[]): Point[] | null 
 
 // Keep a single obstruction's detour beside the box so the arrow rejoins
 // its original row/column as soon as it clears the node.
-function localDetour(start: Port, end: Port, blocker: Obstacle, obstacles: Obstacle[]) {
+function localDetour(start: Port, end: Port, blocker: Obstacle, obstacles: Obstacle[], visited?: RouteRegion) {
   const a = start.stub, b = end.stub;
   const horizontal = start.point.y === end.point.y;
   const axis = horizontal ? 'x' : 'y', cross = horizontal ? 'y' : 'x';
@@ -168,13 +170,14 @@ function localDetour(start: Port, end: Port, blocker: Obstacle, obstacles: Obsta
   for (const side of sides) {
     const path = compactOrthogonalPath([start.point, a, point(near, a[cross]), point(near, side),
       point(far, side), point(far, b[cross]), b, end.point]);
+    visited?.include(path);
     if (!obstacles.some(box => blocksPath(box, path))) return path;
   }
   return null;
 }
 
 function findDetour(preferred: Point[], start: Port, end: Port, boxes: Obstacle[],
-  startId?: string, endId?: string): Point[] | null {
+  startId?: string, endId?: string, visited?: RouteRegion): Point[] | null {
   const external: Obstacle[] = [];
   for (const box of boxes) {
     if (box.id === startId || box.id === endId) continue;
@@ -185,10 +188,10 @@ function findDetour(preferred: Point[], start: Port, end: Port, boxes: Obstacle[
   if (!initial.length) return preferred;
   const startBox = boxes.find(box => box.id === startId);
   const endBox = boxes.find(box => box.id === endId);
-  const from = { point: start.point, stub: exitPoint(start, startBox, external) };
-  const to = { point: end.point, stub: exitPoint(end, endBox, external) };
+  const from = { point: start.point, stub: exitPoint(start, startBox, external, visited) };
+  const to = { point: end.point, stub: exitPoint(end, endBox, external, visited) };
   if (preferred.length === 2 && initial.length === 1) {
-    const path = localDetour(from, to, initial[0], external);
+    const path = localDetour(from, to, initial[0], external, visited);
     if (path) return path;
   }
   const active = new Set(initial);
@@ -200,6 +203,7 @@ function findDetour(preferred: Point[], start: Port, end: Port, boxes: Obstacle[
   for (;;) {
     const path = findChannel(from, to, [...active]);
     if (!path) return null;
+    visited?.include(path);
     const blockers = external.filter(box => !active.has(box) && blocksPath(box, path));
     if (!blockers.length) return path;
     for (const box of blockers) active.add(box);
@@ -207,12 +211,13 @@ function findDetour(preferred: Point[], start: Port, end: Port, boxes: Obstacle[
 }
 
 export function avoidObstacles(preferred: Point[], start: Port, end: Port, boxes: Obstacle[],
-  startId?: string, endId?: string): Point[] {
-  const path = findDetour(preferred, start, end, boxes, startId, endId);
+  startId?: string, endId?: string, visited?: RouteRegion): Point[] {
+  visited?.include(preferred);
+  const path = findDetour(preferred, start, end, boxes, startId, endId, visited);
   if (path) return path;
   // Padded nodes can collectively seal a narrow gap which exists in the drawing.
   const outlines = boxes.map(box => ({ ...box, margin: 0,
     left: box.left + box.margin, right: box.right - box.margin,
     top: box.top + box.margin, bottom: box.bottom - box.margin }));
-  return findDetour(preferred, start, end, outlines, startId, endId) ?? preferred;
+  return findDetour(preferred, start, end, outlines, startId, endId, visited) ?? preferred;
 }

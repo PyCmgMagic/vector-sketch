@@ -1,7 +1,10 @@
+import type { RouteRegion } from './routeRegion';
 import type { ConnectorElement, Point } from '../model/types';
 import { avoidObstacles, compactOrthogonalPath, segmentCrossesObstacle, type Obstacle, type Port } from './obstacleRouting';
 
 const CLEARANCE = 8;
+// Maximum document stroke is 16 on either side of a shared corridor.
+export const MAX_LANE_SPACING = CLEARANCE + 16;
 const EPSILON = 0.0001;
 
 export interface LaneInput {
@@ -113,7 +116,7 @@ function reservation(segment: Segment, spacing: number): Obstacle {
     : { id: '', top: low, bottom: high, left: fixed - spacing, right: fixed + spacing, margin: 0 };
 }
 
-function allocate(input: LaneInput, occupied: OccupiedLanes, obstacles: Obstacle[], outlines: Obstacle[]) {
+function allocate(input: LaneInput, occupied: OccupiedLanes, obstacles: Obstacle[], outlines: Obstacle[], visited?: RouteRegion) {
   const { edge } = input;
   let points = compactOrthogonalPath(input.points);
   let collisions = occupied.collisions(points, edge);
@@ -129,8 +132,12 @@ function allocate(input: LaneInput, occupied: OccupiedLanes, obstacles: Obstacle
       reservations.set(other, reservation(other, spacing));
       const offsets = [-1, 1].map(sign => occupied.nextClear(segment, other.fixed + sign * spacing, sign))
         .sort((a, b) => Math.abs(a - segment.fixed) - Math.abs(b - segment.fixed));
+      // nextClear may have crossed intervening occupied lanes in either direction.
+      if (visited) for (const fixed of offsets) visited.include([segment.horizontal
+        ? { x: segment.low, y: fixed } : { x: fixed, y: segment.low }]);
       for (const fixed of offsets) {
         const next = shiftSegment(points, segment, fixed, edge);
+        visited?.include(next);
         if (!clearsNodes(next, input, outlines)) continue;
         const cost = occupied.collisions(next, edge).reduce((sum, hit) => sum + hit.length, 0);
         if (cost === 0) return next;
@@ -145,7 +152,7 @@ function allocate(input: LaneInput, occupied: OccupiedLanes, obstacles: Obstacle
   // router with the occupied trunks as narrow boxes to find a different channel.
   for (;;) {
     const next = avoidObstacles(points, input.start, input.end, [...obstacles, ...reservations.values()],
-      edge.startBinding?.elementId, edge.endBinding?.elementId);
+      edge.startBinding?.elementId, edge.endBinding?.elementId, visited);
     const hits = occupied.collisions(next, edge);
     if (!hits.length && clearsNodes(next, input, outlines)) return next;
     const size = reservations.size;
@@ -154,16 +161,22 @@ function allocate(input: LaneInput, occupied: OccupiedLanes, obstacles: Obstacle
   }
 }
 
-export function allocateOrthogonalLanes(inputs: LaneInput[], obstacles: Obstacle[]): Map<string, Point[]> {
-  const occupied = new OccupiedLanes();
-  const output = new Map<string, Point[]>();
-  const outlines = obstacles.map(b => ({ ...b, left: b.left + b.margin, right: b.right - b.margin,
-    top: b.top + b.margin, bottom: b.bottom - b.margin, margin: 0 }));
-  // Keep ownership of a shared corridor stable across layer reordering and selection.
-  for (const input of [...inputs].sort((a, b) => a.edge.id < b.edge.id ? -1 : a.edge.id > b.edge.id ? 1 : 0)) {
-    const points = allocate(input, occupied, obstacles, outlines);
-    output.set(input.edge.id, points);
-    for (const run of segments(compactOrthogonalPath(points), input.edge)) occupied.add(run);
+export class LaneAllocator {
+  private occupied = new OccupiedLanes();
+  private outlines: Obstacle[];
+  private obstacles: Obstacle[];
+
+  constructor(obstacles: Obstacle[]) {
+    this.obstacles = obstacles;
+    this.outlines = obstacles.map(b => ({ ...b, left: b.left + b.margin, right: b.right - b.margin,
+      top: b.top + b.margin, bottom: b.bottom - b.margin, margin: 0 }));
   }
-  return output;
+
+  route(input: LaneInput, visited?: RouteRegion) {
+    return allocate(input, this.occupied, this.obstacles, this.outlines, visited);
+  }
+
+  reserve(edge: ConnectorElement, points: Point[]) {
+    for (const run of segments(compactOrthogonalPath(points), edge)) this.occupied.add(run);
+  }
 }
