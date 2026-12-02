@@ -4,7 +4,7 @@ import { isConnectableShape } from '../../core/connectors/anchors';
 import { computeConnectorSvgPath } from '../../core/connectors/router';
 import { getElementCenter } from '../../core/geometry/bounds';
 import { pointsToSmoothSvgPath } from '../../core/geometry/path';
-import { cylinderCapRadius, documentWaveHeight, parallelogramSkew } from '../../core/geometry/shapes';
+import { cylinderPaths, documentPath, parallelogramSkew } from '../../core/geometry/shapes';
 import { FONT_FAMILY_STACKS } from '../../core/io/exportSvg';
 import type { ArrowHead, CanvasElement, Point } from '../../core/model/types';
 import { paint } from './paint';
@@ -97,12 +97,10 @@ export const ElementRenderer = memo(function ElementRenderer({ element, elements
       body = <polygon points={`${cx},${y} ${x + width},${cy} ${cx},${y + height} ${x},${cy}`} pointerEvents="all" />;
       break;
     case 'cylinder': {
-      const ry = cylinderCapRadius(height);
-      const topArc = `M ${x} ${y + ry} A ${width / 2} ${ry} 0 0`;
-      const outer = `${topArc} 1 ${x + width} ${y + ry} L ${x + width} ${y + height - ry} A ${width / 2} ${ry} 0 0 1 ${x} ${y + height - ry} Z`;
+      const { outer, inner } = cylinderPaths(element);
       body = <>
         <path d={outer} pointerEvents="all" />
-        <path d={`${topArc} 0 ${x + width} ${y + ry}`} fill="none" />
+        <path d={inner} fill="none" />
       </>;
       break;
     }
@@ -111,15 +109,9 @@ export const ElementRenderer = memo(function ElementRenderer({ element, elements
       body = <polygon points={`${x + skew},${y} ${x + width},${y} ${x + width - skew},${y + height} ${x},${y + height}`} pointerEvents="all" />;
       break;
     }
-    case 'document': {
-      const wave = documentWaveHeight(height);
-      const bottom = y + height;
-      const d = `M ${x} ${y} L ${x + width} ${y} L ${x + width} ${bottom - wave}`
-        + ` Q ${x + width * 0.75} ${bottom - wave * 2.1} ${cx} ${bottom - wave}`
-        + ` Q ${x + width * 0.25} ${bottom + wave * 0.2} ${x} ${bottom - wave} Z`;
-      body = <path d={d} pointerEvents="all" />;
+    case 'document':
+      body = <path d={documentPath(element)} pointerEvents="all" />;
       break;
-    }
     case 'text':
       body = <>
         <rect x={x} y={y} width={width} height={height} fill="transparent" stroke="none" />

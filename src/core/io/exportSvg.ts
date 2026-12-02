@@ -4,7 +4,7 @@ import type {
 } from '../model/types'
 import { computeConnectorBounds, computeConnectorPathPoints, connectorPathFromPoints } from '../connectors/router'
 import { isConnectableShape } from '../connectors/anchors'
-import { cylinderCapRadius, documentWaveHeight, parallelogramSkew } from '../geometry/shapes'
+import { cylinderCapRadius, cylinderPaths, documentPath, parallelogramSkew } from '../geometry/shapes'
 
 export const FONT_FAMILY_STACKS: Record<FontFamilyKey, string> = {
   sans: 'Arial, "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
@@ -249,16 +249,10 @@ function render(el: CanvasElement, shapes: Map<string, CanvasElement>, bounds: E
         for (const py of [y, bottom]) bounds.add(rotate({ x: px, y: py }), radius)
       }
       if (el.type === 'cylinder') {
-        const ry = cylinderCapRadius(height)
-        const topArc = `M ${num(x)} ${num(y + ry)} A ${num(hx)} ${num(ry)} 0 0`
-        const outer = `${topArc} 1 ${num(right)} ${num(y + ry)} L ${num(right)} ${num(bottom - ry)} A ${num(hx)} ${num(ry)} 0 0 1 ${num(x)} ${num(bottom - ry)} Z`
-        const inner = `${topArc} 0 ${num(right)} ${num(y + ry)}`
+        const { outer, inner } = cylinderPaths(el, num)
         body = `<path d="${outer}" ${styleAttributes(style, paint(style.fill))}/><path d="${inner}" ${styleAttributes(style, 'none')}/>`
       } else {
-        const wave = documentWaveHeight(height)
-        const d = `M ${num(x)} ${num(y)} L ${num(right)} ${num(y)} L ${num(right)} ${num(bottom - wave)}`
-          + ` Q ${num(x + 0.75 * width)} ${num(bottom - 2.1 * wave)} ${num(cx)} ${num(bottom - wave)}`
-          + ` Q ${num(x + 0.25 * width)} ${num(bottom + 0.2 * wave)} ${num(x)} ${num(bottom - wave)} Z`
+        const d = documentPath(el, num)
         body = `<path d="${d}" ${styleAttributes(style, paint(style.fill))}/>`
       }
       break

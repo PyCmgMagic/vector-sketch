@@ -282,9 +282,11 @@ async function verifyTouchWorkspace(browser, url) {
     await dragHandle('se', 36, 45);
     const fixedAfter = await center(canvas.locator('[data-handle="nw"]'));
     const drift = Math.hypot(fixedAfter[0] - fixedBefore[0], fixedAfter[1] - fixedBefore[1]);
-    assert(drift < 0.05);
+    // Committing the resize rounds the world-space position and size separately at 100% zoom.
+    assert(drift <= Math.SQRT2 + 0.05, 'rounded resize anchor drift: ' + drift);
     const rotated = (await save()).elements.find((e) => e.type === 'rect');
     assert(Math.abs(rotated.rotation) > 1 && rotated.width !== 140);
+    assert([rotated.x, rotated.y, rotated.width, rotated.height, rotated.rotation].every(Number.isInteger));
     mark('旋转与对角固定缩放，屏幕漂移 ' + drift.toFixed(6) + ' px');
     await button(/（矩形）$/).click();
     await button(/（椭圆）$/).click({ modifiers: ['Shift'] });
@@ -363,20 +365,35 @@ async function verifyTouchWorkspace(browser, url) {
     assert.equal(saved.elements.length, 7);
     assert(savedPath.endsWith('.vdraft.json'));
     const templateSizes = [];
-    for (const i of [0, 1, 2]) {
+    for (let i = 0; i < 6; i++) {
       await button('模板库').click();
-      const cards = button(/^一键载入/);
-      assert.equal(await cards.count(), 3);
-      await cards.nth(i).click();
+      const library = page.getByRole('dialog', { name: '模板库' });
+      const cards = library.locator('article');
+      assert.equal(await cards.count(), 6);
+      const card = cards.nth(i);
+      const name = await card.getByRole('heading').textContent();
+      await card.getByRole('button', { name: /^一键载入/ }).click();
       const fit = await canvas.locator(':scope > g[transform]').getAttribute('transform');
       assert(!fit.endsWith('scale(1)') || !fit.startsWith('translate(0 0)'));
       const withinViewport = await elements.evaluateAll(allWithinViewport);
       assert(withinViewport, 'template ' + i + ' auto fit');
-      templateSizes.push(await elements.count());
+      const count = await elements.count();
+      assert(count > 0, name + ' should show a drawing');
+      assert.equal(await elements.evaluateAll(nodes => nodes.filter(node => !node.querySelector(
+        ':scope > rect, :scope > ellipse, :scope > polygon, :scope > path',
+      )).length), 0, name + ' should render geometry for every object');
+      templateSizes.push(count);
       await key('Control+0');
       assert.equal(await canvas.locator(':scope > g[transform]').getAttribute('transform'), fit);
+      await page.waitForFunction(expected => {
+        const draft = document.querySelector('svg[data-mode]')?.ownerDocument.defaultView?.localStorage.getItem('vectordraft:autosave:v1');
+        return draft && JSON.parse(draft).name === expected;
+      }, name);
+      await page.reload();
+      await elementCount(count);
+      assert.deepEqual(pageErrors, []);
     }
-    mark('3 套模板替换并自动适应实际画布 ' + JSON.stringify(templateSizes));
+    mark('6 套模板载入、完整图形渲染、视口适配及刷新恢复 ' + JSON.stringify(templateSizes));
     await open(() => key('Control+o'), savedPath);
     await elementCount(7);
     const reopened = await save();
