@@ -156,7 +156,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     document: restoreDraftForTab(() => createDefaultDocument(defaultName)),
     history: createHistoryState(), selectedIds: [], activeTool: 'select', viewport: initialViewport(),
     editingElementId: null, clipboard: null, activeGuides: [], hoveredAnchor: null,
-    contextMenu: null, toasts: [], leftPanelOpen: true, leftPanelTab: 'layers', rightPanelOpen: true,
+    contextMenu: null, toasts: [], draftSaveStatus: null, leftPanelOpen: true, leftPanelTab: 'layers', rightPanelOpen: true,
     exportModalOpen: false, templateModalOpen: false, shortcutModalOpen: false,
 
     newDocument: () => openDocument(createDefaultDocument(defaultName)),
@@ -421,7 +421,9 @@ function flushDraft() {
   if (saveTimer === undefined) return;
   clearTimeout(saveTimer);
   saveTimer = undefined;
-  saveDraftToStorage(useEditorStore.getState().document);
+  const { document, draftSaveStatus } = useEditorStore.getState();
+  const status = saveDraftToStorage(document);
+  if (status !== draftSaveStatus) useEditorStore.setState({ draftSaveStatus: status });
 }
 const unsubscribe = useEditorStore.subscribe(({ document }, previous) => {
   if (document === previous.document) return;

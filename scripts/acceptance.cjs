@@ -73,6 +73,59 @@ async function verifyIsolatedDrafts(browser, url) {
     await context.close();
   }
 }
+async function verifyDraftFailureNotice(browser, url) {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 }, acceptDownloads: true,
+  });
+  try {
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        const blockedKey = document.documentElement?.dataset.blockDraftKey;
+        if (blockedKey === 'all' || blockedKey === key) {
+          throw new DOMException('Simulated storage quota', 'QuotaExceededError');
+        }
+        return write.call(this, key, value);
+      };
+    });
+    await page.goto(url);
+    const canvas = page.getByRole('group', { name: '矢量绘图画布' });
+    const warning = page.getByRole('status').filter({ hasText: /草稿|副本/ });
+    const backup = page.getByRole('button', { name: '下载项目文件', exact: true });
+    async function draw(tool, blockedKey, offset) {
+      await canvas.evaluate((node, key) => {
+        node.ownerDocument.documentElement.dataset.blockDraftKey = key;
+      }, blockedKey);
+      const area = await canvas.boundingBox();
+      await page.keyboard.press(tool);
+      await page.mouse.move(area.x + 100 + offset, area.y + 170);
+      await page.mouse.down();
+      await page.mouse.move(area.x + 170 + offset, area.y + 240, { steps: 8 });
+      await page.mouse.up();
+    }
+    await draw('r', 'all', 0);
+    await page.getByText(/草稿自动保存失败/).waitFor();
+    // The notice must remain actionable after the ordinary toast lifetime.
+    await page.waitForTimeout(3600);
+    const [download] = await Promise.all([page.waitForEvent('download'), backup.click()]);
+    const saved = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
+    assert.equal(saved.elements.length, 1);
+    assert.equal(saved.elements[0].type, 'rect');
+    await draw('o', 'vectordraft:autosave:v1', 100);
+    await page.getByText(/无法保存供新标签页恢复的副本/).waitFor();
+    await draw('d', 'vectordraft:tab-draft:v1', 200);
+    await page.getByText(/当前标签页的草稿保存失败/).waitFor();
+    await draw('r', '', 300);
+    await warning.waitFor({ state: 'hidden' });
+    assert.equal(await backup.count(), 0);
+    await page.reload();
+    await canvas.locator('[data-element-id]').nth(3).waitFor();
+    console.log('PASS 草稿写入失败提示、项目文件备份、部分写入及恢复保存');
+  } finally {
+    await context.close();
+  }
+}
 async function verifyTouchWorkspace(browser, url) {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -507,6 +560,7 @@ async function verifyTouchWorkspace(browser, url) {
     mark('console.error=0，pageerror=0');
     await verifyTouchWorkspace(browser, url);
     await verifyIsolatedDrafts(browser, url);
+    await verifyDraftFailureNotice(browser, url);
   } catch (e) {
     console.error('FAIL', e);
     console.error('UI', (await page.locator('body').innerText()).slice(0, 2200));

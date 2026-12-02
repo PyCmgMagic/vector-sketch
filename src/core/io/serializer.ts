@@ -15,12 +15,21 @@ function readDraft(getText: () => string | null | undefined): DocumentSchema | n
   }
 }
 
-function saveTabDraft(text: string): void {
+export type DraftSaveStatus = 'saved' | 'tab-only' | 'shared-only' | 'failed'
+
+function writeDraft(getStorage: () => Storage | undefined, key: string, text: string): boolean {
   try {
-    globalThis.window?.sessionStorage.setItem(TAB_DRAFT_KEY, text)
+    const storage = getStorage()
+    if (!storage) return false
+    storage.setItem(key, text)
+    return true
   } catch {
-    // The shared recovery copy may still be available.
+    return false
   }
+}
+
+function saveTabDraft(text: string): boolean {
+  return writeDraft(() => globalThis.window?.sessionStorage, TAB_DRAFT_KEY, text)
 }
 
 export function serializeDocument(doc: DocumentSchema): string {
@@ -39,15 +48,18 @@ export function deserializeDocument(jsonText: string): ValidationResult<Document
   return result.ok ? { ok: true, data: data as DocumentSchema } : result
 }
 
-export function saveDraftToStorage(doc: DocumentSchema): void {
+export function saveDraftToStorage(doc: DocumentSchema): DraftSaveStatus {
+  let text: string
   try {
-    const text = serializeDocument(doc)
-    saveTabDraft(text)
-    // Keep the last saved drawing for new tabs and reopening the app.
-    globalThis.localStorage?.setItem(DRAFT_KEY, text)
+    text = serializeDocument(doc)
   } catch {
-    // The tab draft may still be available if the shared recovery copy failed.
+    return 'failed'
   }
+  const tabSaved = saveTabDraft(text)
+  // Keep the last saved drawing for new tabs and reopening the app.
+  const sharedSaved = writeDraft(() => globalThis.localStorage, DRAFT_KEY, text)
+  if (tabSaved) return sharedSaved ? 'saved' : 'tab-only'
+  return sharedSaved ? 'shared-only' : 'failed'
 }
 
 export function loadDraftFromStorage(): DocumentSchema | null {

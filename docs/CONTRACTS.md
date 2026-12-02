@@ -298,7 +298,7 @@ export interface DiagramTemplate {
 - `serializer.ts`
   - `serializeDocument(doc: DocumentSchema): string`
   - `deserializeDocument(jsonText: string): ValidationResult<DocumentSchema>`
-  - `saveDraftToStorage(doc: DocumentSchema): void`
+  - `saveDraftToStorage(doc: DocumentSchema): DraftSaveStatus`，返回 `saved`、`tab-only`、`shared-only` 或 `failed`。
   - `loadDraftFromStorage(): DocumentSchema | null`
   - `clearDraftFromStorage(): void`
   - `triggerFileDownload(blobOrText: Blob | string, filename: string, mimeType?: string): void`

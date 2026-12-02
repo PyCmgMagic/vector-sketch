@@ -14,6 +14,26 @@ import { useEditorStore } from './store/useEditorStore';
 
 const compactScreen = '(max-width: 767px)';
 
+const draftSaveWarnings = {
+  'tab-only': '已保存当前标签页的草稿，但无法保存供新标签页恢复的副本。建议下载项目文件。',
+  'shared-only': '当前标签页的草稿保存失败。已保存共享恢复副本，建议下载项目文件。',
+  failed: '草稿自动保存失败，请下载项目文件以保留当前修改。',
+};
+
+function DraftSaveNotice() {
+  const status = useEditorStore(state => state.draftSaveStatus);
+  const warning = status && status !== 'saved' ? draftSaveWarnings[status] : null;
+  return <div className={warning
+    ? 'absolute inset-x-2 top-2 z-20 mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2 rounded-lg border border-(--border) bg-(--surface) px-3 py-2 text-sm shadow-sm'
+    : 'sr-only'}>
+    <p role="status">{warning}</p>
+    {warning && <button type="button" onClick={saveLocalDocument}
+      className="rounded-md border border-(--border) px-3 py-1.5 font-medium hover:bg-(--chrome) focus-visible:outline-2 focus-visible:outline-(--primary)">
+      下载项目文件
+    </button>}
+  </div>;
+}
+
 export default function App() {
   const theme = useEditorStore(s => s.document.canvas.theme);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -74,8 +94,9 @@ export default function App() {
       <TopToolbar onRequestOpenFile={openFile} onRequestSaveFile={saveLocalDocument} onTogglePanel={togglePanel} />
       <div className="editor-workspace relative flex min-h-0 flex-1">
         <LayerPanel />
-        <main ref={viewport} aria-label="绘图工作区" className="min-w-0 flex-1">
+        <main ref={viewport} aria-label="绘图工作区" className="relative min-w-0 flex-1">
           <CanvasViewport />
+          <DraftSaveNotice />
         </main>
         <InspectorPanel />
       </div>

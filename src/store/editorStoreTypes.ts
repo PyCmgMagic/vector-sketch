@@ -1,3 +1,4 @@
+import type { DraftSaveStatus } from '../core/io/serializer';
 import type {
   AlignDirection,
   AnchorPoint,
@@ -37,6 +38,7 @@ export interface EditorStoreState {
   hoveredAnchor: AnchorPoint | null;
   contextMenu: ContextMenuState | null;
   toasts: ToastMessage[];
+  draftSaveStatus: DraftSaveStatus | null;
 
   // 弹窗与面板折叠态
   leftPanelOpen: boolean;
