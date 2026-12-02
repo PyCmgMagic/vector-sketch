@@ -8,6 +8,8 @@ import { useEditorStore } from '../../store/useEditorStore';
 import { paint } from './paint';
 
 interface MapProps {
+  background: string;
+  grayscale: boolean;
   elements: CanvasElement[];
   viewport: ViewportState;
   size: { width: number; height: number };
@@ -44,13 +46,12 @@ const MapArtwork = memo(function MapArtwork({ elements }: { elements: CanvasElem
   });
 });
 
-export function CanvasMiniMap({ elements, viewport, size, onPanningChange }: MapProps) {
+export function CanvasMiniMap({ elements, viewport, size, onPanningChange, background, grayscale }: MapProps) {
   const [expanded, setExpanded] = useState(true);
   const [dragViewBox, setDragViewBox] = useState<string | null>(null);
   const pointer = useRef<number | null>(null);
   const mapId = useId();
   const setViewport = useEditorStore(s => s.setViewport);
-  const background = useEditorStore(s => s.document.canvas.background);
   const content = useMemo(() => getUnionBounds(elements.filter(el => el.visible)), [elements]);
   const view = {
     ...screenToWorld({ x: 0, y: 0 }, viewport),
@@ -104,7 +105,7 @@ export function CanvasMiniMap({ elements, viewport, size, onPanningChange }: Map
       <svg id={mapId} viewBox={viewBox} role="group" aria-label="小地图，按方向键平移画布"
         tabIndex={expanded ? 0 : -1} aria-hidden={!expanded}
         className={`absolute right-0 bottom-0 h-[102px] w-[162px] cursor-crosshair touch-none transition-opacity duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--primary) ${expanded ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
-        style={{ backgroundColor: background }}
+        style={{ backgroundColor: background, filter: grayscale ? 'grayscale(1)' : undefined }}
         onKeyDown={panWithKeys}
         onPointerDown={startDrag}
         onPointerMove={event => { if (pointer.current === event.pointerId) panToPointer(event); }}

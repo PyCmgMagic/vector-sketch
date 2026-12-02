@@ -6,6 +6,8 @@ import { computeConnectorBounds, computeConnectorPathPoints, connectorPathFromPo
 import { isConnectableShape } from '../connectors/anchors'
 import { cylinderCapRadius, cylinderPaths, documentPath, parallelogramSkew } from '../geometry/shapes'
 
+import { grayscalePaint, toGrayscaleDocument } from './grayscale'
+
 export const FONT_FAMILY_STACKS: Record<FontFamilyKey, string> = {
   sans: 'Arial, "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
   serif: 'Georgia, "Songti SC", SimSun, serif',
@@ -101,9 +103,10 @@ class Markers {
     return ` marker-${end}="url(#${id})"`
   }
 
-  markup(shadow: boolean): string {
+  markup(shadow: boolean, monochrome: boolean): string {
+    const shadowColor = monochrome ? grayscalePaint('#0F172A') : '#0F172A'
     const filter = shadow
-      ? '<filter id="vd-shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.12"/></filter>' : ''
+      ? `<filter id="vd-shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="${shadowColor}" flood-opacity="0.12"/></filter>` : ''
     const defs = filter + Array.from(this.definitions.values()).join('')
     return defs ? `<defs>${defs}</defs>` : ''
   }
@@ -306,8 +309,10 @@ function render(el: CanvasElement, shapes: Map<string, CanvasElement>, bounds: E
   return `<g opacity="${num(style.opacity)}"${transform}${filter}>${body}</g>`
 }
 
-export function generateCleanSvg(doc: DocumentSchema, selectedIds: string[],
+export function generateCleanSvg(source: DocumentSchema, selectedIds: string[],
   options: Omit<ExportOptions, 'format' | 'scale'>): string {
+  const monochrome = options.colorMode === 'grayscale'
+  const doc = monochrome ? toGrayscaleDocument(source) : source
   const selection = new Set(selectedIds)
   const shapes = new Map(doc.elements.map(el => [el.id, el]))
   const bounds = new Extents()
@@ -325,5 +330,11 @@ export function generateCleanSvg(doc: DocumentSchema, selectedIds: string[],
   const { x, y, width, height } = bounds.viewport(Number.isFinite(options.padding) ? Math.max(0, options.padding) : 0)
   const background = options.background === 'transparent' ? '' :
     `<rect x="${num(x)}" y="${num(y)}" width="${num(width)}" height="${num(height)}" fill="${options.background === 'white' ? '#FFFFFF' : paint(doc.canvas.background)}"/>`
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${num(width)}" height="${num(height)}" viewBox="${num(x)} ${num(y)} ${num(width)} ${num(height)}">${markers.markup(visible.some(el => el.style.shadow))}${background}${content.join('')}</svg>`
+  const viewport = `x="${num(x)}" y="${num(y)}" width="${num(width)}" height="${num(height)}"`
+  // Use the export viewport in world units: a horizontal line or single point has
+  // no object bounding box. Keep the artwork editable, including markers and text.
+  const grayFilter = monochrome
+    ? `<defs><filter id="vd-grayscale" filterUnits="userSpaceOnUse" ${viewport} color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/></filter></defs>` : ''
+  const artwork = background + content.join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${num(width)}" height="${num(height)}" viewBox="${num(x)} ${num(y)} ${num(width)} ${num(height)}">${markers.markup(visible.some(el => el.style.shadow), monochrome)}${grayFilter}${monochrome ? `<g filter="url(#vd-grayscale)">${artwork}</g>` : artwork}</svg>`
 }

@@ -10,6 +10,7 @@ import { LINE_HEIGHT, textLayout } from './textLayout';
 import type { EditableElement } from './textLayout';
 
 interface EditorProps {
+  background: string;
   element: CanvasElement;
   elements: CanvasElement[];
   viewport: ViewportState;
@@ -37,11 +38,10 @@ function updatedShapeName(element: ConnectableShapeElement, text: string): strin
   return element.name;
 }
 
-function TextInput({ element, elements, viewport }: EditorProps & { element: EditableElement }) {
+function TextInput({ element, elements, viewport, background }: EditorProps & { element: EditableElement }) {
   const connector = element.type === 'line' || element.type === 'arrow';
   const midpoint = connector ? computeConnectorSvgPath(element, elements).midpoint : undefined;
   const { label, align, anchor, weight, box, capsule } = textLayout(element, midpoint);
-  const background = useEditorStore(s => s.document.canvas.background);
   const [value, setValue] = useState(label.text);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const measureRef = useRef<HTMLSpanElement>(null);
@@ -109,7 +109,8 @@ function TextInput({ element, elements, viewport }: EditorProps & { element: Edi
   );
 }
 
-export function InlineTextEditor({ element, elements, viewport }: EditorProps) {
+export function InlineTextEditor(props: EditorProps) {
+  const { element } = props;
   if (!element.visible || element.locked || element.type === 'freehand') return null;
-  return <TextInput key={element.id} element={element} elements={elements} viewport={viewport} />;
+  return <TextInput key={element.id} {...props} element={element} />;
 }

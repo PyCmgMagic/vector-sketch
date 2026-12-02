@@ -92,18 +92,19 @@ function ExportForm() {
   const [scope, setScope] = useState<ExportOptions['scope']>(initialScope);
   const [background, setBackground] = useState<ExportOptions['background']>('transparent');
   const [scale, setScale] = useState<ExportOptions['scale']>(2);
+  const [grayscale, setGrayscale] = useState(() => useEditorStore.getState().grayscalePreview);
   const [padding, setPadding] = useState(24);
   const [raster, setRaster] = useState<Raster | null>(null);
   const [busy, setBusy] = useState(false);
   const effectiveScope = selectedIds.length ? scope : 'all';
   const preview = useMemo(() => {
-    const svg = generateCleanSvg(doc, selectedIds, { scope: effectiveScope, background, padding });
+    const svg = generateCleanSvg(doc, selectedIds, { scope: effectiveScope, background, padding, colorMode: grayscale ? 'grayscale' : 'color' });
     const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
     return {
       svg, uri: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
       width: Number(root.getAttribute('width')), height: Number(root.getAttribute('height')),
     };
-  }, [doc, selectedIds, effectiveScope, background, padding]);
+  }, [doc, selectedIds, effectiveScope, background, padding, grayscale]);
   const { svg, uri, width, height } = preview;
 
   // Prepare PNG before the click so clipboard.write retains user activation.
@@ -182,6 +183,11 @@ function ExportForm() {
           <OptionField legend="格式" value={format} onChange={setFormat} options={[
             { value: 'svg', label: 'SVG 矢量' }, { value: 'png', label: 'PNG 位图' },
           ]} />
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" checked={grayscale} onChange={event => setGrayscale(event.currentTarget.checked)}
+              className="size-4 accent-(--primary)" />
+            灰度导出
+          </label>
           <OptionField legend="范围" value={effectiveScope} onChange={setScope} options={[
             { value: 'all', label: '全部可见内容' },
             { value: 'selection', label: '仅选中对象', disabled: !selectedIds.length },

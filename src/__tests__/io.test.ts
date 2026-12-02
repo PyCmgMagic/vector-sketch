@@ -6,6 +6,7 @@ import {
   clearDraftFromStorage, deserializeDocument, loadDraftFromStorage, saveDraftToStorage,
   serializeDocument,
 } from '../core/io/serializer';
+import { grayscalePaint, toGrayscaleDocument } from '../core/io/grayscale';
 import { FONT_FAMILY_STACKS, generateCleanSvg } from '../core/io/exportSvg';
 import { copyPngToClipboard, copySvgToClipboard, svgStringToPngBlob } from '../core/io/exportPng';
 import { COLOR_PALETTES } from '../presets/palettes';
@@ -310,5 +311,51 @@ describe('浏览器导出接口', () => {
     await copyPngToClipboard(png);
     expect(writeText).toHaveBeenCalledWith('<svg/>');
     expect(write).toHaveBeenCalledWith([new MockItem({ 'image/png': png })]);
+  });
+});
+
+describe('灰度打印', () => {
+  it.each(COLOR_PALETTES)('$name 的四个色块可在纸上区分，保留原始配色', palette => {
+    const doc = page(...palette.swatches.map((swatch, n) => ({
+      ...rect, id: String(n), x: n * 160,
+      style: { ...style, stroke: swatch.stroke, fill: swatch.fill },
+      label: { text: swatch.name, fontFamily: 'sans' as const, fontSize: 16, color: swatch.textColor },
+    })));
+    const before = structuredClone(doc);
+    const print = toGrayscaleDocument(doc);
+    expect(new Set(print.elements.map(el => el.style.stroke)).size).toBe(4);
+    expect(new Set(print.elements.map(el => el.style.fill)).size).toBe(4);
+    for (const el of print.elements) {
+      for (const value of [el.style.stroke, el.style.fill, (el as RectElement).label!.color]) {
+        expect(value.toLowerCase()).toMatch(/^(?:none|#([0-9a-f]{2})\1\1)$/);
+      }
+    }
+    expect(doc).toEqual(before);
+  });
+
+  it('保留黑白、空心、透明背景及半透明色的 alpha', () => {
+    for (const value of ['#fff', '#000000', 'black', 'white', 'none', 'transparent']) {
+      expect(grayscalePaint(value, 'fill')).toBe(value);
+    }
+    expect(grayscalePaint('#f008')).toBe('#36363688');
+    expect(grayscalePaint('rgb(255 0 0)')).toBe('#363636');
+    const { stroke, fill } = COLOR_PALETTES[0].swatches[0];
+    const frame = { ...rect, type: 'frame' as const, style: { ...style, stroke, fill: fill + '66' } };
+    expect(toGrayscaleDocument(page(frame)).elements[0].style.fill).toBe(grayscalePaint(fill, 'fill') + '66');
+  });
+
+  it('按相同坐标灰度导出文字、箭头、阴影和自定义画笔；原彩色仍可导出', () => {
+    const scene = page(caption, { ...arrow, style: { ...style, shadow: true, stroke: 'hsl(120 100% 50%)' } });
+    const color = generateCleanSvg(scene, [], options);
+    const print = generateCleanSvg(scene, [], { ...options, colorMode: 'grayscale' });
+    expect(viewBox(print)).toEqual(viewBox(color));
+    expect(print).toContain('filterUnits="userSpaceOnUse"');
+    expect(print).toContain('<feColorMatrix type="saturate" values="0"/>');
+    expect(print).toContain('<g filter="url(#vd-grayscale)">');
+    expect(print).not.toContain('#224466');
+    expect(print).not.toContain('flood-color="#0F172A"');
+    expect(print).toContain('marker-end=');
+    expect(generateCleanSvg(scene, [], options)).toBe(color);
+    expect(color).not.toContain('vd-grayscale');
   });
 });

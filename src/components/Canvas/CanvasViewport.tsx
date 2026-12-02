@@ -1,6 +1,8 @@
-import { memo, useId, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
 import { roundCoord, screenToWorld } from '../../core/geometry/bounds';
+import { toGrayscaleDocument, toGrayscaleElement } from '../../core/io/grayscale';
+import { paint } from './paint';
 import { createElement } from '../../core/model/factory';
 import type { CanvasElement } from '../../core/model/types';
 import { usePointerController } from '../../hooks/usePointerController';
@@ -35,7 +37,12 @@ export function CanvasViewport() {
   const markerPrefix = useId();
   const gridId = markerPrefix + '-grid';
   const { handlers, mode, cursor, worldPoint, marquee, draft, rotationAngle } = usePointerController(svg);
-  const { canvas, elements } = useEditorStore(s => s.document);
+  const doc = useEditorStore(s => s.document);
+  const { canvas, elements } = doc;
+  const grayscale = useEditorStore(s => s.grayscalePreview);
+  const artwork = useMemo(() => grayscale ? toGrayscaleDocument(doc) : doc, [doc, grayscale]);
+  const visibleDraft = draft && grayscale ? toGrayscaleElement(draft) : draft;
+  const paperColor = artwork.canvas.background;
   const viewport = useEditorStore(s => s.viewport);
   const selectedIds = useEditorStore(s => s.selectedIds);
   const editingId = useEditorStore(s => s.editingElementId);
@@ -45,7 +52,7 @@ export function CanvasViewport() {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [mapPanning, setMapPanning] = useState(false);
   const { zoom, panX, panY } = viewport;
-  const editing = editingId && elements.find(el => el.id === editingId && el.visible && !el.locked);
+  const editing = editingId && artwork.elements.find(el => el.id === editingId && el.visible && !el.locked);
   const showAnchors = tool === 'line' || tool === 'arrow' || mode === 'connecting' || !!hoveredAnchor;
 
   useLayoutEffect(() => {
@@ -88,8 +95,9 @@ export function CanvasViewport() {
       className="canvas-no-select relative isolate h-full w-full overflow-hidden select-none bg-(--canvas)">
       <svg ref={svg} tabIndex={0} role="group" aria-label="矢量绘图画布" data-mode={mode}
         className="block h-full w-full touch-none outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--primary)"
-        style={{ cursor, backgroundColor: canvas.background }} {...handlers}>
-        {canvas.gridEnabled && <>
+        style={{ cursor, backgroundColor: grayscale ? undefined : canvas.background }} {...handlers}>
+        {grayscale && <rect width="100%" height="100%" fill={paint(paperColor)} style={{ filter: 'grayscale(1)' }} pointerEvents="none" />}
+        {!grayscale && canvas.gridEnabled && <>
           <defs>
             <pattern id={gridId} patternUnits="userSpaceOnUse"
               width={canvas.gridSize} height={canvas.gridSize} x={-canvas.gridSize / 2} y={-canvas.gridSize / 2}
@@ -99,12 +107,14 @@ export function CanvasViewport() {
           </defs>
           <rect width="100%" height="100%" fill={`url(#${gridId})`} pointerEvents="none" />
         </>}
-        <ConnectorMarkerDefs elements={elements} draft={draft} prefix={markerPrefix} />
+        <ConnectorMarkerDefs elements={artwork.elements} draft={visibleDraft} prefix={markerPrefix} />
         <g transform={`translate(${panX} ${panY}) scale(${zoom})`}>
-          <ElementLayer elements={elements} zoom={zoom} editingId={editingId} markerPrefix={markerPrefix} background={canvas.background} />
-          {draft && <g pointerEvents="none" opacity={0.8}>
-            <ElementRenderer element={draft} elements={elements} zoom={zoom} markerPrefix={markerPrefix} background={canvas.background} />
-          </g>}
+          <g style={grayscale ? { filter: 'grayscale(1)' } : undefined}>
+            <ElementLayer elements={artwork.elements} zoom={zoom} editingId={editingId} markerPrefix={markerPrefix} background={paperColor} />
+            {visibleDraft && <g pointerEvents="none" opacity={0.8}>
+              <ElementRenderer element={visibleDraft} elements={artwork.elements} zoom={zoom} markerPrefix={markerPrefix} background={paperColor} />
+            </g>}
+          </g>
           <GuidesOverlay guides={activeGuides} zoom={zoom} />
           {tool === 'select' && !editing && (
             <SelectionOverlay elements={elements} selectedIds={selectedIds} zoom={zoom} rotationAngle={rotationAngle} />
@@ -117,10 +127,10 @@ export function CanvasViewport() {
       {mode === 'idle' && !mapPanning && (
         <FloatingActionBar elements={elements} selectedIds={selectedIds} size={size} viewport={viewport} />
       )}
-      {editing && <InlineTextEditor key={editing.id} element={editing} elements={elements} viewport={viewport} />}
+      {editing && <InlineTextEditor key={editing.id} element={editing} elements={artwork.elements} viewport={viewport} background={paperColor} />}
       <CanvasStatusBar size={size} viewport={viewport} selectedCount={selectedIds.length} worldPoint={worldPoint}
         selectedElement={selectedIds.length === 1 ? elements.find(el => el.id === selectedIds[0]) : undefined}>
-        <CanvasMiniMap size={size} elements={elements} viewport={viewport} onPanningChange={setMapPanning} />
+        <CanvasMiniMap size={size} elements={artwork.elements} background={paperColor} grayscale={grayscale} viewport={viewport} onPanningChange={setMapPanning} />
       </CanvasStatusBar>
     </div>
   );

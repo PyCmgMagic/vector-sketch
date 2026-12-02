@@ -1,4 +1,4 @@
-import { Maximize, Minus, Plus } from 'lucide-react';
+import { Contrast, Maximize, Minus, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { roundCoord, screenToWorld } from '../../core/geometry/bounds';
 import type { CanvasElement, Point, ViewportState } from '../../core/model/types';
@@ -17,6 +17,8 @@ const panel = 'rounded-lg border border-(--border) bg-(--surface) text-(--ink) s
 const button = 'flex h-8 min-w-8 items-center justify-center rounded-md px-1.5 hover:bg-(--chrome) focus-visible:outline-2 focus-visible:outline-(--primary) disabled:opacity-40';
 
 export function CanvasStatusBar({ size, viewport, selectedCount, worldPoint, selectedElement, children }: StatusProps) {
+  const grayscalePreview = useEditorStore(s => s.grayscalePreview);
+  const setGrayscalePreview = useEditorStore(s => s.setGrayscalePreview);
   const zoomByFactor = useEditorStore(s => s.zoomByFactor);
   const setViewport = useEditorStore(s => s.setViewport);
   const zoomToFit = useEditorStore(s => s.zoomToFit);
@@ -33,7 +35,7 @@ export function CanvasStatusBar({ size, viewport, selectedCount, worldPoint, sel
     <div className="pointer-events-none absolute inset-x-2 bottom-2 flex flex-col items-end gap-2 text-xs tabular-nums sm:inset-x-4 sm:bottom-4">
       {children}
       <div className="flex w-full flex-wrap-reverse items-end justify-between gap-1">
-        <div role="group" aria-label="画布缩放" className={panel + ' pointer-events-auto flex items-center p-0.5'}>
+        <div role="group" aria-label="画布视图" className={panel + ' pointer-events-auto flex items-center p-0.5'}>
           <button type="button" className={button} title="缩小" aria-label="缩小" disabled={viewport.zoom <= 0.1}
             onClick={() => zoomByFactor(1 / 1.2, center)}><Minus size={15} /></button>
           <button type="button" className={button + ' min-w-12'} title="重置为 100%" aria-label="重置为 100%"
@@ -43,6 +45,12 @@ export function CanvasStatusBar({ size, viewport, selectedCount, worldPoint, sel
           <span aria-hidden="true" className="mx-0.5 h-4 border-l border-(--border)" />
           <button type="button" className={button} title="适应画布" aria-label="适应画布"
             onClick={() => zoomToFit(size.width, size.height)}><Maximize size={14} /></button>
+          <span aria-hidden="true" className="mx-0.5 h-4 border-l border-(--border)" />
+          <button type="button" aria-pressed={grayscalePreview} aria-label="灰度打印预览" title="灰度打印预览"
+            className={button + ' gap-1 aria-pressed:bg-(--chrome) aria-pressed:text-(--primary)'}
+            onClick={() => setGrayscalePreview(!grayscalePreview)}>
+            <Contrast size={14} aria-hidden="true" /><span>灰度预览</span>
+          </button>
         </div>
         <div className={panel + ' ml-auto flex flex-wrap items-center gap-x-3 px-2.5 py-1.5'}>
           <span>已选 {selectedCount}</span>

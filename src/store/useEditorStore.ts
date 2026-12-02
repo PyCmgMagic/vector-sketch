@@ -158,6 +158,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
   return {
     document: syncLoadedDocument(restoreDraftForTab(() => createDefaultDocument(defaultName))),
     history: createHistoryState(), selectedIds: [], activeTool: 'select', viewport: initialViewport(),
+    grayscalePreview: false, setGrayscalePreview: grayscalePreview => set({ grayscalePreview }),
     editingElementId: null, clipboard: null, activeGuides: [], hoveredAnchor: null,
     contextMenu: null, toasts: [], draftSaveStatus: null, leftPanelOpen: true, leftPanelTab: 'layers', rightPanelOpen: true,
     exportModalOpen: false, templateModalOpen: false, shortcutModalOpen: false,

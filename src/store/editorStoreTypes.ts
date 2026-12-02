@@ -34,6 +34,8 @@ export interface EditorStoreState {
   } | null;
 
   // 瞬时视觉叠加态
+  grayscalePreview: boolean;
+  setGrayscalePreview: (enabled: boolean) => void;
   activeGuides: SnapGuide[];
   hoveredAnchor: AnchorPoint | null;
   contextMenu: ContextMenuState | null;

@@ -212,6 +212,7 @@ export interface AnchorPoint {
 }
 
 export interface ExportOptions {
+  colorMode?: 'color' | 'grayscale';
   format: 'svg' | 'png';
   scope: 'all' | 'selection';
   background: 'transparent' | 'white' | 'canvas';
