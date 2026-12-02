@@ -105,6 +105,18 @@ pnpm add -D -E @vitest/coverage-v8@3.2.7
 pnpm exec vitest run --coverage --coverage.include='src/core/**/*.ts' --coverage.include='src/store/**/*.ts' --coverage.include='src/presets/**/*.ts' --coverage.exclude='src/core/model/types.ts' --coverage.exclude='src/store/editorStoreTypes.ts' --coverage.reporter=text --coverage.reporter=json-summary
 ```
 
+### V2 增量升级与最新全仓门禁（2026-12-02）
+
+在首版全链路闭环基础上，项目依据 [V2 升级规范](./UPGRADE_V2_SPEC.md) 完成了表现力、画布效率交互与 6 项浏览器实测瑕疵的整体升级（对应提交 `c29e676`、`2833fba`、`e49a073`、`5aae4fd`、`d06e571`）：
+
+- **11 类矢量元素与统一样式**：在保留 `schemaVersion: 1` 向后兼容的前提下，新增 `cylinder`（数据库圆柱）、`parallelogram`（输入输出）、`document`（文档卡片）与 `frame`（虚线模块容器）四类可连接图形，通过共享几何模块 [shapes.ts](../src/core/geometry/shapes.ts) 保证画布与 SVG 导出像素一致；新增可选 `style.shadow` 共享 SVG 柔和投影滤镜。
+- **三次贝塞尔曲线连线与中点标签**：`router.ts` 新增 `computeConnectorSvgPath` 统一输出直线、正交折线与三次贝塞尔曲线（`curved`）路径及精确几何中点（折线 50% 弧长点 / 曲线 `t = 0.5` 点），渲染与导出时均带画布底色圆角胶囊防线条穿字。
+- **高效工作台与 6 套模板**：新增左侧「组件库 / 图层」双 Tab（15 张点击/拖放构件卡片）、空画布快捷引导卡、选中悬浮快捷操作条、四侧 `+` 一键延伸相连节点（`extendFromAnchor`）、右下角可折叠小地图（MiniMap），并将模板扩充至 6 套（云原生微服务架构、Transformer 核心结构、算法执行流程、实验数据处理管线、订单支付状态流转、教务选课 E-R 图），支持分类筛选与载入后 `Ctrl+Z` 撤销。
+- **最新全仓门禁与测试统计**：`pnpm typecheck`、`pnpm lint`、`pnpm test`、`pnpm build` 全部通过；Vitest 增至 **9 个测试文件、335/335 项测试全绿**（新增 `v2RoutingExport.test.ts` 16 项、`v2Store.test.ts` 16 项，并扩充 `model.test.ts` 至 109 项、`io.test.ts` 至 49 项）；Vite 生产构建转换 1681 个模块。
+- **V2 浏览器实测修复确认**：在 `http://127.0.0.1:5175/` 的 Chromium 实测中，6 项首轮排查瑕疵（导出弹窗切换 PNG 位图与整数尺寸/自定义文件名/暗色浅棋盘底纹、图层行单选组内子元素、绘制/变换坐标整数规整、图形与连线标签 `Enter` 提交、模板卡片底对齐、顶部标题宽度与状态栏单选坐标显示）均验证清零，`console.error` 保持为 0。
+
+---
+
 ## 真实浏览器验收
 
 2026-12-02，在 Vite 开发服务和生产构建的本地预览服务上分别运行同一份 Playwright 1.61.1 / Chromium 149.0.7827.55 验收脚本。桌面视口为 1440 × 900。两个服务的桌面与触屏仿真均记录到 0 条 `console.error` 和 0 条 `pageerror`。下表可按顺序从空文档复现。
