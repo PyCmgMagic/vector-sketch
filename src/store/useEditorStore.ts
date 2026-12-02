@@ -6,7 +6,7 @@ import {
   beginHistoryTransaction, cancelHistoryTransaction, commitHistoryTransaction,
   createHistoryState, pushHistory, redoHistory, undoHistory,
 } from '../core/history/historyStack';
-import { loadDraftFromStorage, saveDraftToStorage } from '../core/io/serializer';
+import { restoreDraftForTab, saveDraftToStorage } from '../core/io/serializer';
 import { cloneElementsWithOffset, createDefaultDocument, createElement, createId } from '../core/model/factory';
 import type {
   CanvasElement, DocumentSchema, DocumentSnapshot, ElementGroup, HistoryState, ViewportState,
@@ -153,7 +153,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
   }
 
   return {
-    document: loadDraftFromStorage() ?? createDefaultDocument(defaultName),
+    document: restoreDraftForTab(() => createDefaultDocument(defaultName)),
     history: createHistoryState(), selectedIds: [], activeTool: 'select', viewport: initialViewport(),
     editingElementId: null, clipboard: null, activeGuides: [], hoveredAnchor: null,
     contextMenu: null, toasts: [], leftPanelOpen: true, leftPanelTab: 'layers', rightPanelOpen: true,

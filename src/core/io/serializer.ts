@@ -2,6 +2,26 @@ import type { DocumentSchema } from '../model/types'
 import { validateDocument, type ValidationResult } from '../model/validator'
 
 const DRAFT_KEY = 'vectordraft:autosave:v1'
+const TAB_DRAFT_KEY = 'vectordraft:tab-draft:v1'
+
+function readDraft(getText: () => string | null | undefined): DocumentSchema | null {
+  try {
+    const text = getText()
+    if (!text) return null
+    const result = deserializeDocument(text)
+    return result.ok ? result.data : null
+  } catch {
+    return null
+  }
+}
+
+function saveTabDraft(text: string): void {
+  try {
+    globalThis.window?.sessionStorage.setItem(TAB_DRAFT_KEY, text)
+  } catch {
+    // The shared recovery copy may still be available.
+  }
+}
 
 export function serializeDocument(doc: DocumentSchema): string {
   return JSON.stringify(doc, null, 2)
@@ -21,28 +41,37 @@ export function deserializeDocument(jsonText: string): ValidationResult<Document
 
 export function saveDraftToStorage(doc: DocumentSchema): void {
   try {
-    globalThis.localStorage?.setItem(DRAFT_KEY, serializeDocument(doc))
+    const text = serializeDocument(doc)
+    saveTabDraft(text)
+    // Keep the last saved drawing for new tabs and reopening the app.
+    globalThis.localStorage?.setItem(DRAFT_KEY, text)
   } catch {
-    // Storage access may be blocked or the quota exhausted.
+    // The tab draft may still be available if the shared recovery copy failed.
   }
 }
 
 export function loadDraftFromStorage(): DocumentSchema | null {
-  try {
-    const text = globalThis.localStorage?.getItem(DRAFT_KEY)
-    if (!text) return null
-    const result = deserializeDocument(text)
-    return result.ok ? result.data : null
-  } catch {
-    return null
-  }
+  return readDraft(() => globalThis.window?.sessionStorage.getItem(TAB_DRAFT_KEY))
+    ?? readDraft(() => globalThis.localStorage?.getItem(DRAFT_KEY))
+}
+
+export function restoreDraftForTab(createBlank: () => DocumentSchema): DocumentSchema {
+  const doc = loadDraftFromStorage() ?? createBlank()
+  // Pin the initial drawing, including a blank canvas, before another tab can update the shared copy.
+  saveTabDraft(serializeDocument(doc))
+  return doc
 }
 
 export function clearDraftFromStorage(): void {
   try {
+    globalThis.window?.sessionStorage.removeItem(TAB_DRAFT_KEY)
+  } catch {
+    // Session storage may be unavailable.
+  }
+  try {
     globalThis.localStorage?.removeItem(DRAFT_KEY)
   } catch {
-    // A disabled or unavailable store has no accessible draft to clear.
+    // Local storage may be unavailable.
   }
 }
 

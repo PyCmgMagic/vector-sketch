@@ -33,6 +33,46 @@ function allWithinViewport(nodes) {
     );
   });
 }
+async function verifyIsolatedDrafts(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    const first = await context.newPage();
+    const second = await context.newPage();
+    const canvas = (page) => page.getByRole('group', { name: '矢量绘图画布' });
+    for (const page of [first, second]) {
+      await page.goto(url);
+      await canvas(page).waitFor();
+    }
+    async function draw(page, tool, name) {
+      const area = await canvas(page).boundingBox();
+      await page.keyboard.press(tool);
+      await page.mouse.move(area.x + 100, area.y + 160);
+      await page.mouse.down();
+      await page.mouse.move(area.x + 240, area.y + 255, { steps: 8 });
+      await page.mouse.up();
+      await canvas(page).locator(`[data-element-id][aria-label^="${name}"]`).waitFor();
+    }
+    await draw(first, 'r', '矩形');
+    await first.waitForFunction(() => JSON.parse(localStorage.getItem('vectordraft:autosave:v1'))?.elements[0]?.type === 'rect');
+    await second.reload();
+    await canvas(second).waitFor();
+    assert.equal(await canvas(second).locator('[data-element-id]').count(), 0);
+    await draw(second, 'o', '椭圆');
+    await second.waitForFunction(() => JSON.parse(localStorage.getItem('vectordraft:autosave:v1'))?.elements[0]?.type === 'ellipse');
+    await first.reload();
+    await canvas(first).locator('[data-element-id] > rect').waitFor();
+    await second.reload();
+    await canvas(second).locator('[data-element-id] > ellipse').waitFor();
+    assert.equal(await canvas(first).locator('[data-element-id]').count(), 1);
+    assert.equal(await canvas(second).locator('[data-element-id]').count(), 1);
+    const reopened = await context.newPage();
+    await reopened.goto(url);
+    await canvas(reopened).locator('[data-element-id] > ellipse').waitFor();
+    console.log('PASS 多标签页草稿独立恢复，新标签页可打开最近保存的共享副本');
+  } finally {
+    await context.close();
+  }
+}
 async function verifyTouchWorkspace(browser, url) {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -386,7 +426,7 @@ async function verifyTouchWorkspace(browser, url) {
       await key('Control+0');
       assert.equal(await canvas.locator(':scope > g[transform]').getAttribute('transform'), fit);
       await page.waitForFunction(expected => {
-        const draft = document.querySelector('svg[data-mode]')?.ownerDocument.defaultView?.localStorage.getItem('vectordraft:autosave:v1');
+        const draft = document.querySelector('svg[data-mode]')?.ownerDocument.defaultView?.sessionStorage.getItem('vectordraft:tab-draft:v1');
         return draft && JSON.parse(draft).name === expected;
       }, name);
       await page.reload();
@@ -454,7 +494,7 @@ async function verifyTouchWorkspace(browser, url) {
         png.readUInt32BE(20),
     );
     await page.waitForFunction(
-      () => JSON.parse(localStorage.getItem('vectordraft:autosave:v1') || 'null')?.elements.length === 7,
+      () => JSON.parse(sessionStorage.getItem('vectordraft:tab-draft:v1') || 'null')?.elements.length === 7,
     );
     await page.reload();
     await elementCount(7);
@@ -466,6 +506,7 @@ async function verifyTouchWorkspace(browser, url) {
     assert.deepEqual(pageErrors, []);
     mark('console.error=0，pageerror=0');
     await verifyTouchWorkspace(browser, url);
+    await verifyIsolatedDrafts(browser, url);
   } catch (e) {
     console.error('FAIL', e);
     console.error('UI', (await page.locator('body').innerText()).slice(0, 2200));
