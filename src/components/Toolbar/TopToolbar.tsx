@@ -7,11 +7,11 @@ import {
 import { useShallow } from 'zustand/react/shallow';
 import type { ToolType } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
-import { openLocalDocument, saveLocalDocument } from './documentFiles';
 
 type ToolbarProps = {
-  onRequestOpenFile?: () => void;
-  onRequestSaveFile?: () => void;
+  onRequestOpenFile: () => void;
+  onRequestSaveFile: () => void;
+  onTogglePanel: (side: 'left' | 'right') => void;
 };
 
 const drawingTools: ReadonlyArray<{
@@ -80,8 +80,8 @@ function Separator() {
 }
 
 export function TopToolbar({
-  onRequestOpenFile = openLocalDocument, onRequestSaveFile = saveLocalDocument,
-}: ToolbarProps = {}) {
+  onRequestOpenFile, onRequestSaveFile, onTogglePanel,
+}: ToolbarProps) {
   const { canvas, activeTool, canUndo, canRedo, leftOpen, rightOpen } = useEditorStore(useShallow(state => ({
     canvas: state.document.canvas,
     activeTool: state.activeTool,
@@ -90,16 +90,16 @@ export function TopToolbar({
     leftOpen: state.leftPanelOpen,
     rightOpen: state.rightPanelOpen,
   })));
-  const { undo, redo, setActiveTool, updateCanvasSettings, setModalOpen, setPanelOpen } = useEditorStore.getState();
+  const { undo, redo, setActiveTool, updateCanvasSettings, setModalOpen } = useEditorStore.getState();
   const dark = canvas.theme === 'dark';
 
   return (
     <header aria-label="顶部工具栏" data-theme={canvas.theme}
-      className="h-12 w-full min-w-0 shrink-0 overflow-x-auto border-b border-(--border) bg-(--chrome) text-(--ink) [scrollbar-width:none]">
-      <div className="grid h-full w-max min-w-full grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center gap-2 px-2">
+      className="w-full min-w-0 shrink-0 border-b border-(--border) bg-(--chrome) text-(--ink)">
+      <div className="editor-tools">
         <div role="group" aria-label="文档" className="flex items-center">
           <span role="img" aria-label="VectorDraft" title="VectorDraft"
-            className="mr-1 inline-flex size-7 items-center justify-center rounded-lg bg-(--primary) text-white">
+            className="mr-1 inline-flex size-7 items-center justify-center rounded-lg bg-blue-700 text-white">
             <PenTool size={18} aria-hidden="true" />
           </span>
           <DocumentTitle />
@@ -130,9 +130,9 @@ export function TopToolbar({
           <ToolbarButton icon={CircleHelp} label="快捷键说明" shortcut="?" onClick={() => setModalOpen('shortcut', true)} />
           <Separator />
           <ToolbarButton icon={PanelLeft} label="图层面板" pressed={leftOpen}
-            onClick={() => setPanelOpen('left', !leftOpen)} />
+            onClick={() => onTogglePanel('left')} />
           <ToolbarButton icon={PanelRight} label="属性面板" pressed={rightOpen}
-            onClick={() => setPanelOpen('right', !rightOpen)} />
+            onClick={() => onTogglePanel('right')} />
         </div>
       </div>
     </header>

@@ -1,13 +1,12 @@
 import { useEffect } from 'react';
 import type { ToolType } from '../core/model/types';
 import { reorderSelection } from '../components/LayerPanel/layerOrder';
-import { openLocalDocument, saveLocalDocument } from '../components/Toolbar/documentFiles';
 import { useEditorStore } from '../store/useEditorStore';
 
 interface KeyboardShortcutOptions {
-  onSave?: () => void;
-  onOpen?: () => void;
-  getCanvasSize?: () => { width: number; height: number };
+  onSave: () => void;
+  onOpen: () => void;
+  getCanvasSize: () => { width: number; height: number };
 }
 
 const toolsByKey = new Map<string, ToolType>([
@@ -28,15 +27,9 @@ function isEditing(target: EventTarget | null): boolean {
     || (editable !== null && editable.getAttribute('contenteditable') !== 'false');
 }
 
-function measureCanvas() {
-  const canvas = document.querySelector('[data-canvas-viewport], .canvas-no-select');
-  const bounds = canvas?.getBoundingClientRect();
-  return bounds?.width && bounds.height ? bounds : { width: window.innerWidth, height: window.innerHeight };
-}
-
 export function useKeyboardShortcuts({
-  onSave = saveLocalDocument, onOpen = openLocalDocument, getCanvasSize = measureCanvas,
-}: KeyboardShortcutOptions = {}) {
+  onSave, onOpen, getCanvasSize,
+}: KeyboardShortcutOptions) {
   useEffect(() => {
     let toolBeforeSpace: ToolType | null = null;
 
@@ -95,7 +88,10 @@ export function useKeyboardShortcuts({
             const { width, height } = getCanvasSize();
             state.zoomToFit(width, height);
           },
-          '1': () => state.setViewport({ zoom: 1 }),
+          '1': () => {
+            const { width, height } = getCanvasSize();
+            state.zoomByFactor(1 / state.viewport.zoom, { x: width / 2, y: height / 2 });
+          },
         };
         if (Object.hasOwn(actions, letter)) {
           event.preventDefault();

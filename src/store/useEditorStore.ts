@@ -155,7 +155,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     updateCanvasSettings(patch) {
       const { document } = get();
       const canvas = { ...document.canvas, ...patch };
-      if (canvas.theme !== document.canvas.theme && patch.background === undefined
+      // Once artwork exists its paper color is part of the composition and the export.
+      if (!document.elements.length && canvas.theme !== document.canvas.theme && patch.background === undefined
           && ['#FFFFFF', '#111827'].includes(document.canvas.background.toUpperCase())) {
         canvas.background = canvas.theme === 'light' ? '#FFFFFF' : '#111827';
       }
@@ -361,18 +362,22 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
 });
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
+function flushDraft() {
+  if (saveTimer === undefined) return;
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  saveDraftToStorage(useEditorStore.getState().document);
+}
 const unsubscribe = useEditorStore.subscribe(({ document }, previous) => {
   if (document === previous.document) return;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    saveTimer = undefined;
-    saveDraftToStorage(document);
-  }, 500);
+  saveTimer = setTimeout(flushDraft, 500);
   if (typeof saveTimer === 'object') saveTimer.unref?.();
 });
 
+if (typeof window !== 'undefined') window.addEventListener('pagehide', flushDraft);
 import.meta.hot?.dispose(() => {
   unsubscribe();
-  clearTimeout(saveTimer);
-  if (saveTimer !== undefined) saveDraftToStorage(useEditorStore.getState().document);
+  if (typeof window !== 'undefined') window.removeEventListener('pagehide', flushDraft);
+  flushDraft();
 });

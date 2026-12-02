@@ -41,7 +41,7 @@ export function OverlayDialog({ title, onClose, children, className = '' }: Dial
         restoreEditor?.();
         restoreEditor = undefined;
       }
-      if (trigger instanceof HTMLElement && trigger.isConnected) {
+      if ((trigger instanceof HTMLElement || trigger instanceof SVGElement) && trigger.isConnected) {
         trigger.focus({ preventScroll: true });
       }
     };

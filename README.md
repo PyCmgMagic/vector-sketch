@@ -1,34 +1,118 @@
-# 赛道一：原创绘图工具
+# VectorDraft · 图构
 
-已选择赛题 2：轻量级矢量绘图／示意图工具。本仓库用于该赛道的独立开发与参赛材料整理，目前仅初始化文档，尚未实现项目代码，也没有可运行的应用。
+协同码力实践挑战｜赛道一 · 原创项目｜赛题 2 · 轻量级矢量绘图／示意图工具
 
-项目仓库：[PyCmgMagic/vector-sketch](https://github.com/PyCmgMagic/vector-sketch)。
+## 1. 项目简介
 
-赛道一相关规则见 [比赛要求](./docs/比赛要求.md)。正式提交前需根据实际实现补齐下方项目说明。
+VectorDraft 是一款在浏览器中运行的矢量编辑器，适合绘制课程报告中的系统架构图、算法流程图和实验原理图。用图形和文字描述节点，用锚点表达连接关系。移动节点时连线端点随之更新。项目文件保留这些可编辑关系，也可以单独导出用于排版的 SVG 或 PNG。编辑、保存与导出均在本机完成。
 
-## 基础功能清单
+## 2. 功能说明
 
-- [ ] 基础图形绘制：直线、矩形、椭圆、自由画笔等。
-- [ ] 文本工具：字体、字号、颜色。
-- [ ] 对象操作：选中、缩放、旋转、复制粘贴。
-- [ ] 颜色与样式调整。
-- [ ] 画布管理：本地保存与打开。
+| 工作环节 | 编辑器支持 |
+| --- | --- |
+| 绘制与标注 | 矩形、椭圆、菱形、直线、箭头、平滑画笔、独立文本。双击基础图形可编辑内置标签。 |
+| 对象编辑 | 点选、加选、框选、移动、旋转、八方向缩放、复制粘贴、复刻与成组。属性面板可直接输入几何数值。 |
+| 排版与样式 | 六向对齐、三个及以上对象等距分布、智能参考线及网格吸附。支持描边、填充、线型、透明度、字体和四套预设配色。 |
+| 连线与图层 | 图形四侧可绑定直线或正交连线。图层大纲支持搜索、重命名、显隐、锁定和调整堆叠顺序。 |
+| 画布与历史 | 平移、滚轮缩放、适应内容、亮暗主题。一段连续拖动计为一次撤销，支持重做。 |
+| 模板与文件 | 提供 Web 三层系统架构、算法执行流程、实验数据处理三套可编辑模板。支持自动草稿、项目 JSON 读写、SVG 和 1×／2×／3× PNG 导出。 |
 
-## 可选进阶功能
+## 3. 使用方式与快捷键
 
-图层系统、吸附对齐、撤销重做、PNG/SVG 导出等，按实际开发范围选择。
+**绘制一张“输入 → 处理”图**
 
-## 建议验证流程
+1. 按 `R` 在画布上拖出第一个矩形，再拖出第二个。切换到选择工具 `V`，双击矩形分别输入“输入”和“处理”。按 `Ctrl+Enter` 提交文字。
+2. 确认工具栏的「智能吸附」已启用。按 `A`，从第一个矩形右边中点的锚点拖到第二个矩形左边中点。按 `V`，选中箭头，在属性面板把「路由模式」设为「正交折线」。拖动第二个矩形可看到端点跟随。
+3. 在属性面板为选中的矩形应用配色。按住 `Shift` 再点第一个矩形，按 `Ctrl+G` 成组。左侧图层列表会显示可展开的组。
+4. 修改左上角文档标题，点击「保存文件」下载 `.vdraft.json`，以后用「打开文件」继续编辑。浏览器也会在最后一次文档修改约 500 ms 后保存本地草稿，同一浏览器和站点地址下可刷新恢复。
+5. 点击「导出」，选择全部可见内容或仅选中对象。SVG 可缩放排版，PNG 可选倍率和背景，预览旁显示输出尺寸。若要从模板开始，先保存当前作品，再打开「模板库」选择「一键载入」。模板会替换当前文档。
 
-绘制图形与文本 → 选择和调整对象 → 复制粘贴 → 修改样式 → 本地保存 → 重新打开并核对内容。
+**主题与纸张颜色**　亮色和暗色主题作用于整个工作台，包括工具栏、侧栏和浮层。空白文档使用默认纸张时，纸张随主题切换。文档已有图形或已选自定义背景时，切换主题会保留纸张背景和作品配色，因此导出效果也能保持一致。新建文本、直线、箭头和画笔笔迹会根据纸张明度选择初始文字或描边色。需要指定颜色时，可在属性面板修改。
 
-这是根据赛题整理的工作验收流程，后续应随实际功能完善。
+下表使用 Windows 键名。macOS 将组合键中的 `Ctrl` 换成 `⌘`。
 
-## 待补充的项目说明
+| 操作 | 快捷键或手势 |
+| --- | --- |
+| 选择、抓手、矩形、椭圆、菱形 | `V`、`H`、`R`、`O`、`D` |
+| 直线、箭头、画笔、文本 | `L`、`A`、`P`、`T` |
+| 撤销、重做 | `Ctrl+Z`、`Ctrl+Shift+Z` 或 `Ctrl+Y` |
+| 全选、复制、粘贴、复刻 | `Ctrl+A`、`Ctrl+C`、`Ctrl+V`、`Ctrl+D` |
+| 成组、解组、上移一层、下移一层 | `Ctrl+G`、`Ctrl+Shift+G`、`Ctrl+]`、`Ctrl+[` |
+| 保存、打开、适应内容、100% 缩放 | `Ctrl+S`、`Ctrl+O`、`Ctrl+0`、`Ctrl+1` |
+| 微调 1／10 个画布单位 | 方向键／`Shift` 加方向键 |
+| 平移、约束缩放、暂时关闭拖动吸附 | 空格加拖动或中键拖动、按住 `Shift` 缩放、按住 `Alt` 移动 |
+| 删除选中对象、结束当前操作、快捷键面板 | `Delete` 或 `Backspace`、`Esc`、`?` |
 
-- 项目简介、功能说明与使用方式。
-- 技术栈、运行环境与实际启动步骤。
-- 成员核心编码分工、参与排名及 Git 贡献记录。
-- 第三方资源来源与许可证声明。
-- 独立的 AI 使用声明：工具名称、使用环节、人机协作方式。
-- 开发文档、验证记录、演示视频与代码仓库链接。
+## 4. 技术栈与架构
+
+React 19 与 TypeScript 管理界面，SVG 渲染画布，Zustand 保存文档和交互状态。Vite 与 Tailwind CSS 负责构建和样式，Lucide 提供图标，Vitest 与 ESLint 分别承担自动化测试和静态检查。
+
+```mermaid
+flowchart TD
+    App["App 工作台"] --> Views["工具栏 · 图层 · 画布 · 属性 · 浮层"]
+    App --> Keys["键盘快捷键"]
+    Views --> Pointer["画布指针控制器"]
+    Views --> Store["Zustand 文档、选区、视口与历史"]
+    Keys --> Store
+    Pointer --> Store
+    Pointer --> Geo["几何、吸附与锚点路由"]
+    Store --> Geo
+    Store --> Model["模型、校验与事务快照"]
+    Views --> IO["JSON / SVG / PNG"]
+    Store --> Draft["本地草稿"]
+    Views --> Presets["模板与配色"]
+```
+
+数据结构和公共接口在开发组件前冻结，可据此定位导入兼容性和坐标变换的实现。[接口契约](docs/CONTRACTS.md) · [开发文档](docs/DEVELOPMENT.md)
+
+## 5. 运行环境、一键启动与复现
+
+本地复现使用 Windows、Node.js 24.13.0、pnpm 11.29.0 和 Chromium 系浏览器。无需后端、账号或 API 密钥。安装 Node.js 后，如尚未安装 pnpm，可执行 `npm install --global pnpm@11.29.0`。在含有 `package.json` 的仓库根目录运行以下两行，之后每次启动只需第二行。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+打开终端输出的本地地址，默认是 `http://localhost:5173`。首次安装需要获取依赖，已有 pnpm 缓存时可复用。要检查生产产物，执行 `pnpm build`，再执行 `pnpm preview` 并访问它显示的地址。
+
+**工程门禁**
+
+```sh
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
+```
+
+**浏览器复验**　从空白文档执行第 3 节的操作。成组后撤销、重做各一次，核对图层树。分别下载 SVG 和 2× PNG，打开文件核对文字、连线与尺寸。切换暗色后保存项目，新建文档，再打开刚保存的 JSON，检查主题、组关系和锚点。加载模板后检查全图是否居中可见，查看开发者工具 Console 有无错误。也可运行项目随附的浏览器验收脚本，具体命令与实测数据见开发文档。[验收脚本](scripts/acceptance.cjs) · [开发文档](docs/DEVELOPMENT.md)
+
+## 6. 第三方资源来源与开源许可证声明
+
+| 资源 | 用途 | 上游许可证及来源 |
+| --- | --- | --- |
+| React、React DOM、eslint-plugin-react-hooks | 视图与 Hooks 检查 | MIT · [React](https://github.com/facebook/react) |
+| Zustand | 状态管理 | MIT · [Zustand](https://github.com/pmndrs/zustand) |
+| lucide-react | 工具栏、图层与属性面板图标 | ISC，部分 Feather 来源图标沿用 MIT 署名 · [Lucide 许可证](https://github.com/lucide-icons/lucide/blob/main/LICENSE) |
+| Tailwind CSS、@tailwindcss/vite | 样式及构建插件 | MIT · [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss) |
+| Vite、@vitejs/plugin-react | 开发服务、React 转换与打包 | MIT · [Vite](https://github.com/vitejs/vite) · [React 插件](https://github.com/vitejs/vite-plugin-react) |
+| TypeScript | 编译与静态检查 | Apache-2.0 · [TypeScript](https://github.com/microsoft/TypeScript) |
+| @types/node、@types/react、@types/react-dom | 类型声明 | MIT · [DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped) |
+| ESLint、@eslint/js、typescript-eslint、globals | 代码规范检查 | MIT · [ESLint](https://github.com/eslint/eslint) · [typescript-eslint](https://github.com/typescript-eslint/typescript-eslint) · [globals](https://github.com/sindresorhus/globals) |
+| Vitest | 引擎单测与状态集成测试 | MIT · [Vitest](https://github.com/vitest-dev/vitest) |
+
+直接依赖及其解析版本可核对 [package.json](package.json) 和 [pnpm-lock.yaml](pnpm-lock.yaml)。各依赖的版权与许可文本随其安装包提供。三套模板和四套配色以本项目的 TypeScript 数据定义，文字调用用户设备已有字体，仓库未分发字体文件、外部数据集或模型权重。项目自身的对外许可尚未声明。
+
+## 7. AI 工具使用声明
+
+本项目使用 **OpenAI Codex** 辅助实质开发，包括几何与路由实现、状态层与交互组件、自动化测试、浏览器联调及文档整理。参赛者确定赛题、用途和交付要求，顶层架构师以接口契约、任务边界和可观察的验收条件组织 Codex 多会话执行。参赛者负责评审实现、确认个人实际贡献和最终提交。技术决策、验证依据与角色边界见[独立 AI 协作记录](docs/AI_COLLABORATION.md)。
+
+## 参赛提交材料
+
+| 材料 | 内容 |
+| --- | --- |
+| 代码仓库 | [PyCmgMagic/vector-sketch](https://github.com/PyCmgMagic/vector-sketch) |
+| 开发文档 | [系统设计](docs/DESIGN.md) · [实现与复现记录](docs/DEVELOPMENT.md) |
+| 成员与核心编码分工 | 待补充 |
+| 成员参与排名 | 待补充 |
+| 演示视频链接 | 待补充 |

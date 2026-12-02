@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root,
 [data-theme="light"] {
@@ -21,10 +22,41 @@
   --border: #334155;
   --canvas: #111827;
   --dot: #334155;
-  --primary: #3b82f6;
+  --primary: #60a5fa;
   --guide: #f472b6;
   --anchor: #34d399;
   --ink: #f8fafc;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, "Microsoft YaHei", sans-serif;
+}
+
+.editor-tools {
+  display: flex;
+  min-height: 3rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+  padding: 0.25rem 0.5rem;
+}
+
+@media (max-width: 767px) {
+  .editor-tools {
+    justify-content: center;
+    max-height: 40dvh;
+    overflow: auto;
+  }
+  .editor-workspace > aside {
+    position: absolute;
+    z-index: 2;
+    max-width: calc(100% - 3rem);
+    box-shadow: 0 3px 14px #0002;
+  }
+  .editor-workspace > aside:first-child { left: 0; }
+  .editor-workspace > aside:last-child { right: 0; }
 }
 
 .canvas-no-select {

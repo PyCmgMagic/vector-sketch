@@ -10,7 +10,7 @@ import { computeResizedElement, computeRotationAngle, scaleFreehandPoints } from
 import { createElement } from '../core/model/factory';
 import type {
   AnchorPoint, Bounds, CanvasElement, ConnectableShapeElement, ConnectorElement, FreehandElement,
-  Point, ResizeHandle, ViewportState,
+  ElementType, Point, ResizeHandle, ViewportState,
 } from '../core/model/types';
 import { computeDragSnap } from '../core/snap/snapEngine';
 import { useEditorStore } from '../store/useEditorStore';
@@ -54,6 +54,26 @@ function screenPoint(svg: SVGSVGElement, event: Pick<MouseEvent, 'clientX' | 'cl
 function targetElement(target: EventTarget | null) {
   const id = target instanceof Element ? target.closest('[data-element-id]')?.getAttribute('data-element-id') : null;
   return state().document.elements.find(el => el.id === id && el.visible);
+}
+
+function createCanvasElement(tool: ElementType, bounds: Point & Partial<Bounds>, svg: SVGSVGElement) {
+  const element = createElement(tool, bounds);
+  if (isConnectableShape(element)) return element;
+
+  // The color picker stores sRGB paper colors. Sample the resolved paper so
+  // a dark custom background works with either workbench theme.
+  const rgb = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(getComputedStyle(svg).backgroundColor);
+  if (!rgb) return element;
+  const [r, g, b] = rgb.slice(1).map(channel => {
+    const v = Number(channel) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  // Default navy text and blue linework reach 4.5:1 and 3:1 respectively on light paper.
+  if (luminance >= 0.255) return element;
+  const ink = luminance < 0.179 ? '#FFFFFF' : '#000000';
+  return element.type === 'text' ? { ...element, color: ink }
+    : { ...element, style: { ...element.style, stroke: ink } };
 }
 
 function nearestAnchor(point: Point, suppress: boolean) {
@@ -227,7 +247,13 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
       finish(true);
       showAnchor(null);
     }
+    function onTouchMove(event: TouchEvent) {
+      // Mark a captured drag as handled. Chromium otherwise suppresses the
+      // compatibility click from the next tap, even if it lands on a toolbar button.
+      if (active.current && event.cancelable) event.preventDefault();
+    }
     svg.addEventListener('wheel', wheel, { passive: false });
+    svg.addEventListener('touchmove', onTouchMove, { passive: false });
     window.addEventListener('keydown', keydown, true);
     window.addEventListener('keyup', keyup, true);
     window.addEventListener('blur', blur);
@@ -245,6 +271,7 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     return () => {
       unsubscribe();
       svg.removeEventListener('wheel', wheel);
+      svg.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('keydown', keydown, true);
       window.removeEventListener('keyup', keyup, true);
       window.removeEventListener('blur', blur);
@@ -276,7 +303,7 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     }
     if (tool === 'text') {
       const editable = target && !target.locked && (target.type === 'text' || isConnectableShape(target));
-      const element = editable ? target : createElement('text', start);
+      const element = editable ? target : createCanvasElement('text', start, e.currentTarget);
       if (!editable) store.addElement(element);
       else store.selectElementWithGroup(element.id, { bypassGroup: true });
       store.setActiveTool('select');
@@ -284,7 +311,7 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
       return;
     }
     if (tool !== 'select') {
-      const origin = createElement(tool, { ...start, width: 0, height: 0 });
+      const origin = createCanvasElement(tool, { ...start, width: 0, height: 0 }, e.currentTarget);
       if (isConnector(origin)) {
         const anchor = nearestAnchor(start, e.altKey);
         const point = anchor ? coordinates(anchor) : start;

@@ -261,6 +261,9 @@ describe('视口、画布与草稿', () => {
     expect(state().document.canvas.background).toBe('#111827');
     state().updateCanvasSettings({ theme: 'light' });
     expect(state().document.canvas.background).toBe('#FFFFFF');
+    addRect('ink');
+    state().updateCanvasSettings({ theme: 'dark' });
+    expect(state().document.canvas.background).toBe('#FFFFFF');
     state().updateCanvasSettings({ theme: 'dark', background: '#ABCDEF' });
     expect(state().document.canvas.background).toBe('#ABCDEF');
     state().updateCanvasSettings({ theme: 'light' });
