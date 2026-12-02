@@ -1,0 +1,378 @@
+import { create } from 'zustand';
+import { syncBoundConnectors } from '../core/connectors/router';
+import { getElementCenter, getUnionBounds, screenToWorld } from '../core/geometry/bounds';
+import {
+  beginHistoryTransaction, cancelHistoryTransaction, commitHistoryTransaction,
+  createHistoryState, pushHistory, redoHistory, undoHistory,
+} from '../core/history/historyStack';
+import { loadDraftFromStorage, saveDraftToStorage } from '../core/io/serializer';
+import { cloneElementsWithOffset, createDefaultDocument, createId } from '../core/model/factory';
+import type {
+  CanvasElement, DocumentSchema, DocumentSnapshot, ElementGroup, HistoryState, ViewportState,
+} from '../core/model/types';
+import { validateDocument } from '../core/model/validator';
+import { alignElements, distributeElements } from '../core/snap/alignDistribute';
+import type { EditorStoreState } from './editorStoreTypes';
+
+const defaultName = '未命名示意图';
+const initialViewport = (): ViewportState => ({ panX: 0, panY: 0, zoom: 1 });
+const clampZoom = (zoom: number) => Math.min(5, Math.max(0.1, zoom));
+
+function selectedElements({ selectedIds, document }: EditorStoreState) {
+  const ids = new Set(selectedIds);
+  return document.elements.filter(el => ids.has(el.id));
+}
+
+function validIds(ids: string[], elements: CanvasElement[]) {
+  const existing = new Set(elements.map(el => el.id));
+  return [...new Set(ids)].filter(id => existing.has(id));
+}
+
+// A deletion or regroup can leave one member behind in the original group.
+function dissolveSmallGroups(
+  elements: CanvasElement[], groups: Record<string, ElementGroup>, affected: Set<string>,
+): DocumentSnapshot {
+  const counts = new Map<string, number>();
+  for (const { groupId } of elements) {
+    if (groupId !== null) counts.set(groupId, (counts.get(groupId) ?? 0) + 1);
+  }
+  const removed = new Set([...affected].filter(id => (counts.get(id) ?? 0) < 2));
+  if (!removed.size) return { elements, groups };
+  const remaining = { ...groups };
+  for (const id of removed) delete remaining[id];
+  return {
+    groups: remaining,
+    elements: elements.map(el => el.groupId !== null && removed.has(el.groupId) ? { ...el, groupId: null } : el),
+  };
+}
+
+function groupIds(elements: CanvasElement[]) {
+  return new Set(elements.flatMap(el => el.groupId === null ? [] : [el.groupId]));
+}
+
+export const useEditorStore = create<EditorStoreState>((set, get) => {
+  function edit(
+    patch: Partial<DocumentSnapshot>,
+    options: {
+      changedIds?: Set<string>;
+      recordHistory?: boolean;
+      selection?: string[];
+      editingElementId?: string | null;
+    } = {},
+  ) {
+    const { document, history } = get();
+    const elements = patch.elements ?? document.elements;
+    const groups = patch.groups ?? document.groups;
+    if (elements === document.elements && groups === document.groups) return;
+    set({
+      document: {
+        ...document, groups, updatedAt: new Date().toISOString(),
+        elements: options.changedIds ? syncBoundConnectors(elements, options.changedIds) : elements,
+      },
+      history: history.pendingSnapshot === null && options.recordHistory !== false
+        ? pushHistory(history, document) : history,
+      ...(options.selection && { selectedIds: options.selection }),
+      ...(options.editingElementId !== undefined && { editingElementId: options.editingElementId }),
+    });
+  }
+
+  function updateById(
+    ids: string[], updater: (el: CanvasElement) => CanvasElement, recordHistory = true,
+  ) {
+    const targets = new Set(ids);
+    const changedIds = new Set<string>();
+    const elements = get().document.elements.map(el => {
+      if (!targets.has(el.id)) return el;
+      const updated = updater(el);
+      if (updated !== el) changedIds.add(el.id);
+      return updated;
+    });
+    if (changedIds.size) edit({ elements }, { changedIds, recordHistory });
+  }
+
+  function layout(elements: CanvasElement[]) {
+    const previous = get().document.elements;
+    if (elements === previous) return;
+    const changedIds = new Set(elements.filter((el, i) => el !== previous[i]).map(el => el.id));
+    edit({ elements }, { changedIds });
+  }
+
+  function insertCopies(source: DocumentSnapshot) {
+    if (!source.elements.length) return;
+    const copies = cloneElementsWithOffset(source.elements, source.groups);
+    const { document } = get();
+    const selection = copies.elements.map(el => el.id);
+    edit({
+      elements: [...document.elements, ...copies.elements],
+      groups: { ...document.groups, ...copies.groups },
+    }, { selection, changedIds: new Set(selection), editingElementId: null });
+  }
+
+  function restore(history: HistoryState, snapshot: DocumentSnapshot | null) {
+    const { document, selectedIds } = get();
+    set({
+      history, editingElementId: null,
+      selectedIds: validIds(selectedIds, snapshot?.elements ?? document.elements),
+      ...(snapshot && { document: { ...document, ...snapshot, updatedAt: new Date().toISOString() } }),
+    });
+  }
+
+  function openDocument(document: DocumentSchema) {
+    set({
+      document, history: createHistoryState(), selectedIds: [], editingElementId: null,
+      viewport: initialViewport(), activeTool: 'select', activeGuides: [], hoveredAnchor: null,
+      contextMenu: null, templateModalOpen: false, exportModalOpen: false, shortcutModalOpen: false,
+    });
+  }
+
+  return {
+    document: loadDraftFromStorage() ?? createDefaultDocument(defaultName),
+    history: createHistoryState(), selectedIds: [], activeTool: 'select', viewport: initialViewport(),
+    editingElementId: null, clipboard: null, activeGuides: [], hoveredAnchor: null,
+    contextMenu: null, toasts: [], leftPanelOpen: true, rightPanelOpen: true,
+    exportModalOpen: false, templateModalOpen: false, shortcutModalOpen: false,
+
+    newDocument: () => openDocument(createDefaultDocument(defaultName)),
+    loadDocument(doc, options) {
+      const result = validateDocument(doc);
+      if (!result.ok) {
+        get().pushToast('error', result.error);
+        return;
+      }
+      const { elements } = result.data;
+      openDocument({
+        ...result.data,
+        elements: syncBoundConnectors(elements, new Set(elements.map(el => el.id))),
+      });
+      if (!options?.silent) get().pushToast('success', `已打开「${doc.name}」`);
+    },
+    renameDocument(name) {
+      const { document } = get();
+      if (name.trim() && name.trim() !== document.name) {
+        set({ document: { ...document, name: name.trim(), updatedAt: new Date().toISOString() } });
+      }
+    },
+    updateCanvasSettings(patch) {
+      const { document } = get();
+      const canvas = { ...document.canvas, ...patch };
+      if (canvas.theme !== document.canvas.theme && patch.background === undefined
+          && ['#FFFFFF', '#111827'].includes(document.canvas.background.toUpperCase())) {
+        canvas.background = canvas.theme === 'light' ? '#FFFFFF' : '#111827';
+      }
+      set({ document: { ...document, canvas, updatedAt: new Date().toISOString() } });
+    },
+
+    addElement(el, options) {
+      const { elements } = get().document;
+      if (elements.some(existing => existing.id === el.id)) return;
+      edit({ elements: [...elements, el] }, {
+        changedIds: new Set([el.id]), recordHistory: options?.recordHistory,
+        selection: options?.select === false ? undefined : [el.id],
+      });
+    },
+    updateElements(ids, updater, options) {
+      updateById(ids, el => el.locked ? el : updater(el), options?.recordHistory);
+    },
+    deleteElements(ids = get().selectedIds) {
+      const { document, selectedIds, editingElementId } = get();
+      const targets = new Set(ids);
+      const removed = document.elements.filter(el => targets.has(el.id) && !el.locked);
+      if (!removed.length) return;
+      const changedIds = new Set(removed.map(el => el.id));
+      const elements = document.elements.filter(el => !changedIds.has(el.id));
+      edit(dissolveSmallGroups(elements, document.groups, groupIds(removed)), {
+        changedIds, selection: selectedIds.filter(id => !changedIds.has(id)),
+        editingElementId: editingElementId && changedIds.has(editingElementId) ? null : editingElementId,
+      });
+    },
+    copySelection() {
+      const elements = selectedElements(get());
+      if (elements.length) {
+        set({ clipboard: cloneElementsWithOffset(elements, get().document.groups, { x: 0, y: 0 }) });
+      }
+    },
+    pasteClipboard() {
+      const { clipboard } = get();
+      if (clipboard) insertCopies(clipboard);
+    },
+    duplicateSelection() {
+      insertCopies({ elements: selectedElements(get()), groups: get().document.groups });
+    },
+
+    moveSelection(dx, dy, options) {
+      if ((!dx && !dy) || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
+      get().updateElements(get().selectedIds, el => {
+        const position = { x: el.x + dx, y: el.y + dy };
+        if (el.type === 'line' || el.type === 'arrow') {
+          return {
+            ...el, ...position,
+            startPoint: { x: el.startPoint.x + dx, y: el.startPoint.y + dy },
+            endPoint: { x: el.endPoint.x + dx, y: el.endPoint.y + dy },
+          };
+        }
+        return { ...el, ...position };
+      }, options);
+    },
+    alignSelection(direction) {
+      const { document, selectedIds } = get();
+      layout(alignElements(document.elements, selectedIds, direction));
+    },
+    distributeSelection(axis) {
+      const { document, selectedIds } = get();
+      layout(distributeElements(document.elements, selectedIds, axis));
+    },
+    reorderElement(id, action) {
+      const { elements } = get().document;
+      const index = elements.findIndex(el => el.id === id);
+      if (index < 0) return;
+      const targets = { back: 0, front: elements.length - 1, backward: index - 1, forward: index + 1 };
+      get().moveElementToIndex(id, targets[action]);
+    },
+    moveElementToIndex(id, targetIndex) {
+      const { elements } = get().document;
+      const from = elements.findIndex(el => el.id === id);
+      const to = Math.min(elements.length - 1, Math.max(0, Math.trunc(targetIndex)));
+      if (from < 0 || from === to || !Number.isFinite(to)) return;
+      const reordered = [...elements];
+      reordered.splice(from, 1);
+      reordered.splice(to, 0, elements[from]);
+      edit({ elements: reordered });
+    },
+    toggleElementVisible: id => updateById([id], el => ({ ...el, visible: !el.visible })),
+    toggleElementLocked: id => updateById([id], el => ({ ...el, locked: !el.locked })),
+    renameElement(id, name) {
+      if (name.trim()) updateById([id], el => el.name === name.trim() ? el : { ...el, name: name.trim() });
+    },
+    groupSelection() {
+      const { document } = get();
+      const members = selectedElements(get()).filter(el => !el.locked);
+      if (members.length < 2) return;
+      const memberIds = new Set(members.map(el => el.id));
+      const id = createId('group');
+      const elements = document.elements.map(el => memberIds.has(el.id) ? { ...el, groupId: id } : el);
+      const groups = { ...document.groups, [id]: { id, name: '分组', collapsed: false } };
+      edit(dissolveSmallGroups(elements, groups, groupIds(members)));
+    },
+    ungroupSelection() {
+      const { document } = get();
+      const removed = groupIds(selectedElements(get()));
+      if (!removed.size) return;
+      const elements = document.elements.map(el =>
+        el.groupId !== null && removed.has(el.groupId) ? { ...el, groupId: null } : el);
+      const occupied = groupIds(elements);
+      const groups = Object.fromEntries(Object.entries(document.groups).filter(([id]) => occupied.has(id)));
+      edit({ elements, groups });
+    },
+    toggleGroupCollapsed(groupId) {
+      const { groups } = get().document;
+      if (!Object.hasOwn(groups, groupId)) return;
+      const group = groups[groupId];
+      edit({ groups: { ...groups, [groupId]: { ...group, collapsed: !group.collapsed } } });
+    },
+
+    beginTransaction() {
+      const { history, document } = get();
+      set({ history: beginHistoryTransaction(history, document) });
+    },
+    commitTransaction() {
+      const { history, document } = get();
+      set({ history: commitHistoryTransaction(history, document) });
+    },
+    cancelTransaction() {
+      const result = cancelHistoryTransaction(get().history);
+      if (result.restoreSnapshot) restore(result.history, result.restoreSnapshot);
+    },
+    undo() {
+      const { history, document } = get();
+      const result = undoHistory(history, document);
+      restore(result.history, result.snapshot);
+    },
+    redo() {
+      const { history, document } = get();
+      const result = redoHistory(history, document);
+      restore(result.history, result.snapshot);
+    },
+
+    setActiveTool: activeTool => set({ activeTool }),
+    setSelectedIds: ids => set({ selectedIds: validIds(ids, get().document.elements) }),
+    selectElementWithGroup(id, options) {
+      const { document, selectedIds } = get();
+      const target = document.elements.find(el => el.id === id);
+      if (!target) return;
+      const ids = target.groupId !== null && !target.locked && !options?.bypassGroup
+        ? document.elements.filter(el => el.groupId === target.groupId && el.visible && !el.locked).map(el => el.id)
+        : [id];
+      set({ selectedIds: options?.additive ? [...new Set([...selectedIds, ...ids])] : ids });
+    },
+    selectAll() {
+      set({ selectedIds: get().document.elements.filter(el => el.visible && !el.locked).map(el => el.id) });
+    },
+    clearSelection: () => set({ selectedIds: [] }),
+    setViewport(patch) {
+      const { panX, panY, zoom } = { ...get().viewport, ...patch };
+      if ([panX, panY, zoom].every(Number.isFinite)) {
+        set({ viewport: { panX, panY, zoom: clampZoom(zoom) } });
+      }
+    },
+    zoomByFactor(factor, focalScreenPoint) {
+      if (!Number.isFinite(factor)) return;
+      const viewport = get().viewport;
+      const zoom = clampZoom(viewport.zoom * factor);
+      if (!focalScreenPoint) {
+        set({ viewport: { ...viewport, zoom } });
+        return;
+      }
+      const world = screenToWorld(focalScreenPoint, viewport);
+      set({ viewport: {
+        zoom, panX: focalScreenPoint.x - world.x * zoom, panY: focalScreenPoint.y - world.y * zoom,
+      } });
+    },
+    zoomToFit(width, height) {
+      const bounds = getUnionBounds(get().document.elements.filter(el => el.visible));
+      if (!bounds) {
+        set({ viewport: initialViewport() });
+        return;
+      }
+      const padding = 48;
+      const scaleX = bounds.width ? (width - 2 * padding) / bounds.width : Infinity;
+      const scaleY = bounds.height ? (height - 2 * padding) / bounds.height : Infinity;
+      const zoom = clampZoom(Math.min(scaleX, scaleY));
+      const center = getElementCenter(bounds);
+      set({ viewport: { zoom, panX: width / 2 - center.x * zoom, panY: height / 2 - center.y * zoom } });
+    },
+    setEditingElementId: editingElementId => set({ editingElementId }),
+
+    setActiveGuides: activeGuides => set({ activeGuides }),
+    setHoveredAnchor: hoveredAnchor => set({ hoveredAnchor }),
+    setContextMenu: contextMenu => set({ contextMenu }),
+    pushToast(type, message) {
+      const toast = { id: createId('toast'), type, message };
+      set(state => ({ toasts: [...state.toasts, toast] }));
+    },
+    dismissToast: id => set(state => ({ toasts: state.toasts.filter(toast => toast.id !== id) })),
+    setPanelOpen(side, open) {
+      set(side === 'left' ? { leftPanelOpen: open } : { rightPanelOpen: open });
+    },
+    setModalOpen(modal, open) {
+      const keys = { template: 'templateModalOpen', export: 'exportModalOpen', shortcut: 'shortcutModalOpen' } as const;
+      set({ [keys[modal]]: open });
+    },
+  };
+});
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+const unsubscribe = useEditorStore.subscribe(({ document }, previous) => {
+  if (document === previous.document) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    saveTimer = undefined;
+    saveDraftToStorage(document);
+  }, 500);
+  if (typeof saveTimer === 'object') saveTimer.unref?.();
+});
+
+import.meta.hot?.dispose(() => {
+  unsubscribe();
+  clearTimeout(saveTimer);
+  if (saveTimer !== undefined) saveDraftToStorage(useEditorStore.getState().document);
+});
