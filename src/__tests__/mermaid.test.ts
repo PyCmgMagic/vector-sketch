@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { useEditorStore } from '../store/useEditorStore';
+import { getUnionBounds } from '../core/geometry/bounds';
 import type { ConnectorElement } from '../core/model/types';
 import { isConnectableShape } from '../core/connectors/anchors';
 import { layoutFlowchart } from '../core/mermaid/layout';
@@ -55,4 +57,24 @@ describe('绘图元素布局', () => {
     expect(nodes.some(el => el.id === labelled.endBinding?.elementId && el.type === 'cylinder')).toBe(true);
     expect(labelled.startBinding?.side).toBe(direction === 'LR' ? 'right' : 'bottom');
   });
+});
+
+it('导入追加到原图下方，一步撤销和重做，语法错误保留原图与历史', () => {
+  const store = useEditorStore.getState;
+  store().newDocument();
+  const source = 'flowchart TD\nA --> B';
+  const first = store().importFlowchart(source);
+  const before = store().document;
+  const history = store().history;
+  expect(() => store().importFlowchart('flowchart TD\nA -->')).toThrow('第 2 行');
+  expect(store().document).toBe(before);
+  expect(store().history).toBe(history);
+  const added = store().importFlowchart(source);
+  const previousBounds = getUnionBounds(first)!;
+  expect(getUnionBounds(added)!.y).toBeGreaterThan(previousBounds.y + previousBounds.height);
+  expect(new Set(store().document.elements.map(el => el.id)).size).toBe(6);
+  store().undo();
+  expect(store().document.elements).toEqual(before.elements);
+  store().redo();
+  expect(store().document.elements).toHaveLength(6);
 });

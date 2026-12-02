@@ -1,6 +1,6 @@
 import {
   ArrowUpRight, Blocks, Circle, CircleHelp, Diamond, FileOutput, FilePlus2, FolderOpen,
-  Grid2X2, Hand, ImagePlus, LayoutTemplate, Magnet, Moon, MousePointer2, PanelLeft,
+  Grid2X2, Hand, ImagePlus, Workflow, LayoutTemplate, Magnet, Moon, MousePointer2, PanelLeft,
   PanelRight, Pencil, PenTool, Redo2, Save, Slash, Square, Sun, Type, Undo2,
   type LucideIcon,
 } from 'lucide-react';
@@ -110,6 +110,7 @@ export function TopToolbar({
           <ToolbarButton icon={FolderOpen} label="打开文件" shortcut="Ctrl/⌘+O" onClick={onRequestOpenFile} />
           <ToolbarButton icon={Save} label="保存文件" shortcut="Ctrl/⌘+S" onClick={onRequestSaveFile} />
           <ToolbarButton icon={FileOutput} label="导出" onClick={() => setModalOpen('export', true)} />
+          <ToolbarButton icon={Workflow} label="导入 Mermaid" onClick={() => setModalOpen('mermaid', true)} />
           <ToolbarButton icon={LayoutTemplate} label="模板库" onClick={() => setModalOpen('template', true)} />
         </div>
         <div role="group" aria-label="绘图工具"

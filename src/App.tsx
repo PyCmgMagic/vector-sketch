@@ -4,6 +4,7 @@ import { insertImageFiles } from './components/Canvas/imageImport';
 import { InspectorPanel } from './components/Inspector/InspectorPanel';
 import { LayerPanel } from './components/LayerPanel/LayerPanel';
 import { ContextMenu } from './components/Overlays/ContextMenu';
+import { MermaidModal } from './components/Overlays/MermaidModal';
 import { ExportModal } from './components/Overlays/ExportModal';
 import { ShortcutModal } from './components/Overlays/ShortcutModal';
 import { TemplateModal } from './components/Overlays/TemplateModal';
@@ -36,6 +37,7 @@ function DraftSaveNotice() {
 }
 
 export default function App() {
+  const mermaidOpen = useEditorStore(s => s.mermaidModalOpen);
   const theme = useEditorStore(s => s.document.canvas.theme);
   const fileInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
@@ -121,6 +123,7 @@ export default function App() {
             void insertImageFiles(files, getCanvasSize());
           }
         }} />
+      {mermaidOpen && <MermaidModal getCanvasSize={getCanvasSize} />}
       <ExportModal />
       <TemplateModal onAfterLoad={fitContent} />
       <ContextMenu />

@@ -47,6 +47,7 @@ export interface EditorStoreState {
   leftPanelOpen: boolean;
   leftPanelTab: 'layers' | 'library';
   rightPanelOpen: boolean;
+  mermaidModalOpen: boolean;
   exportModalOpen: boolean;
   templateModalOpen: boolean;
   shortcutModalOpen: boolean;
@@ -58,6 +59,7 @@ export interface EditorStoreState {
   updateCanvasSettings: (patch: Partial<CanvasSettings>) => void;
 
   // 元素 CRUD Actions
+  importFlowchart: (source: string) => CanvasElement[];
   addElement: (el: CanvasElement, options?: { select?: boolean; recordHistory?: boolean }) => void;
   updateElements: (
     ids: string[],
@@ -98,7 +100,7 @@ export interface EditorStoreState {
   clearSelection: () => void;
   setViewport: (patch: Partial<ViewportState>) => void;
   zoomByFactor: (factor: number, focalScreenPoint?: Point) => void;
-  zoomToFit: (viewportWidth: number, viewportHeight: number) => void;
+  zoomToFit: (viewportWidth: number, viewportHeight: number, elements?: CanvasElement[]) => void;
   setEditingElementId: (id: string | null) => void;
 
   // 瞬时 UI Actions
@@ -109,5 +111,5 @@ export interface EditorStoreState {
   dismissToast: (id: string) => void;
   setPanelOpen: (side: 'left' | 'right', open: boolean) => void;
   setLeftPanelTab: (tab: 'layers' | 'library') => void;
-  setModalOpen: (modal: 'export' | 'template' | 'shortcut', open: boolean) => void;
+  setModalOpen: (modal: 'export' | 'template' | 'shortcut' | 'mermaid', open: boolean) => void;
 }

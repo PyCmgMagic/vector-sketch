@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { parseFlowchart } from '../core/mermaid/parse';
+import { layoutFlowchart } from '../core/mermaid/layout';
 import { isConnectableShape } from '../core/connectors/anchors';
 import { getExtensionPlacement } from '../core/connectors/extend';
 import { syncBoundConnectors } from '../core/connectors/router';
@@ -153,7 +155,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       document, history, selectedIds: [], editingElementId: null,
       documentSession: get().documentSession + 1,
       viewport: initialViewport(), activeTool: 'select', activeGuides: [], hoveredAnchor: null,
-      contextMenu: null, templateModalOpen: false, exportModalOpen: false, shortcutModalOpen: false,
+      contextMenu: null, templateModalOpen: false, mermaidModalOpen: false, exportModalOpen: false, shortcutModalOpen: false,
     });
   }
 
@@ -164,7 +166,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     grayscalePreview: false, setGrayscalePreview: grayscalePreview => set({ grayscalePreview }),
     editingElementId: null, clipboard: null, activeGuides: [], hoveredAnchor: null,
     contextMenu: null, toasts: [], draftSaveStatus: null, leftPanelOpen: true, leftPanelTab: 'layers', rightPanelOpen: true,
-    exportModalOpen: false, templateModalOpen: false, shortcutModalOpen: false,
+    mermaidModalOpen: false, exportModalOpen: false, templateModalOpen: false, shortcutModalOpen: false,
 
     newDocument: () => openDocument(createDefaultDocument(defaultName)),
     loadDocument(doc, options) {
@@ -199,6 +201,19 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       set({ document: { ...document, canvas, updatedAt: new Date().toISOString() } });
     },
 
+    importFlowchart(source) {
+      const graph = parseFlowchart(source);
+      const { elements } = get().document;
+      const existing = getUnionBounds(elements);
+      const origin = existing ? { x: existing.x, y: existing.y + existing.height + 96 } : { x: 0, y: 0 };
+      const added = layoutFlowchart(graph, origin);
+      const ids = added.map(el => el.id);
+      edit({ elements: [...elements, ...added] }, {
+        changedIds: new Set(ids), selection: ids, editingElementId: null, finishPendingTransaction: true,
+      });
+      set({ activeTool: 'select' });
+      return added;
+    },
     addElement(el, options) {
       const { elements } = get().document;
       if (elements.some(existing => existing.id === el.id)) return;
@@ -374,8 +389,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         zoom, panX: focalScreenPoint.x - world.x * zoom, panY: focalScreenPoint.y - world.y * zoom,
       } });
     },
-    zoomToFit(width, height) {
-      const bounds = getUnionBounds(get().document.elements.filter(el => el.visible));
+    zoomToFit(width, height, elements = get().document.elements) {
+      const bounds = getUnionBounds(elements.filter(el => el.visible));
       if (!bounds) {
         set({ viewport: initialViewport() });
         return;
@@ -402,7 +417,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     },
     setLeftPanelTab: leftPanelTab => set({ leftPanelTab }),
     setModalOpen(modal, open) {
-      const keys = { template: 'templateModalOpen', export: 'exportModalOpen', shortcut: 'shortcutModalOpen' } as const;
+      const keys = { mermaid: 'mermaidModalOpen', template: 'templateModalOpen', export: 'exportModalOpen', shortcut: 'shortcutModalOpen' } as const;
       set({ [keys[modal]]: open });
     },
   };

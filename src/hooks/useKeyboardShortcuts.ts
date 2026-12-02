@@ -49,7 +49,7 @@ export function useKeyboardShortcuts({
     function copy(event: ClipboardEvent) {
       const state = useEditorStore.getState();
       if (event.defaultPrevented || isEditing(event.target) || isEditing(document.activeElement)
-          || state.editingElementId !== null || state.exportModalOpen || state.templateModalOpen || state.shortcutModalOpen) return;
+          || state.editingElementId !== null || state.exportModalOpen || state.templateModalOpen || state.mermaidModalOpen || state.shortcutModalOpen) return;
       if (!state.selectedIds.length || !event.clipboardData) return;
       state.copySelection();
       const { clipboard } = useEditorStore.getState();
@@ -61,7 +61,7 @@ export function useKeyboardShortcuts({
     function paste(event: ClipboardEvent) {
       const state = useEditorStore.getState();
       if (event.defaultPrevented || !event.clipboardData || isEditing(event.target) || isEditing(document.activeElement)
-          || state.editingElementId !== null || state.exportModalOpen || state.templateModalOpen || state.shortcutModalOpen
+          || state.editingElementId !== null || state.exportModalOpen || state.templateModalOpen || state.mermaidModalOpen || state.shortcutModalOpen
           || state.contextMenu) return;
       const files = transferredFiles(event.clipboardData);
       if (files.length) {
@@ -80,7 +80,7 @@ export function useKeyboardShortcuts({
       const command = event.metaKey || event.ctrlKey;
       const input = isEditing(document.activeElement) || isEditing(event.target);
       const modal = state.shortcutModalOpen ? 'shortcut'
-        : state.exportModalOpen ? 'export' : state.templateModalOpen ? 'template' : null;
+        : state.exportModalOpen ? 'export' : state.templateModalOpen ? 'template' : state.mermaidModalOpen ? 'mermaid' : null;
 
       if (key === 'Escape') {
         if (event.repeat) return;
