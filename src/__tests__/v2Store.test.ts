@@ -92,7 +92,7 @@ describe('模板替换历史与工作栏', () => {
     return doc;
   }
 
-  it('载入模板可恢复原文档标题、画布、分组与之前的编辑历史，重做也恢复模板', () => {
+  it.each(['模板', '空白项目'] as const)('载入%s后可撤销并重做，保留各自的文档设置', kind => {
     state().renameDocument('原文档');
     state().updateCanvasSettings({ background: '#BBDDEE', gridSize: 12 });
     for (const id of ['a', 'b']) {
@@ -102,8 +102,8 @@ describe('模板替换历史与工作栏', () => {
     state().groupSelection();
     const original = state().document;
     const depth = state().history.past.length;
-    const template = templateDocument();
-    state().loadDocument(template);
+    const opened = kind === '模板' ? templateDocument() : createDefaultDocument('空白项目');
+    state().loadDocument(opened);
     expect(state().history.past).toHaveLength(depth + 1);
     state().undo();
     expect(state().document).toMatchObject({
@@ -115,7 +115,7 @@ describe('模板替换历史与工作栏', () => {
     state().redo();
     state().redo();
     expect(state().document).toMatchObject({
-      name: template.name, canvas: template.canvas, elements: template.elements, groups: template.groups,
+      name: opened.name, canvas: opened.canvas, elements: opened.elements, groups: opened.groups,
     });
   });
 

@@ -168,7 +168,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       }
       const { elements } = result.data;
       let history: HistoryState | undefined;
-      if (!options?.silent && elements.length) {
+      if (!options?.silent) {
         const previous = get();
         history = pushHistory(commitHistoryTransaction(previous.history, previous.document), previous.document);
         rememberSettings(history.past.at(-1), previous.document);

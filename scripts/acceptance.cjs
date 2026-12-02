@@ -503,6 +503,33 @@ async function verifyTouchWorkspace(browser, url) {
     await open(() => button('打开文件').click(), savedPath);
     await elementCount(7);
     mark('保存按钮/快捷键下载、按钮/快捷键打开、JSON 结构往返、损坏文件保护和 Toast');
+    const blank = {
+      ...saved,
+      name: '空白项目',
+      canvas: { ...saved.canvas, background: '#DDEEFF' },
+      elements: [],
+      groups: {},
+    };
+    await open(() => button('打开文件').click(), {
+      name: 'blank.vdraft.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(blank)),
+    });
+    await elementCount(0);
+    await key('Control+z');
+    await elementCount(saved.elements.length);
+    const recovered = await save();
+    assert.deepEqual(
+      [recovered.name, recovered.canvas, recovered.elements, recovered.groups],
+      [saved.name, saved.canvas, saved.elements, saved.groups],
+    );
+    await key('Control+y');
+    await elementCount(0);
+    const redone = await save();
+    assert.deepEqual([redone.name, redone.canvas, redone.groups], [blank.name, blank.canvas, blank.groups]);
+    await key('Control+z');
+    await elementCount(saved.elements.length);
+    mark('打开空白项目后可撤销并重做，恢复标题、画布、图形和分组');
     await button('导出').click();
     const svg = await fs.readFile(await download(() => button('下载 SVG').click()), 'utf8');
     const svgInfo = await page.evaluate((src) => {
