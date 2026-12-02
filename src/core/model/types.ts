@@ -1,0 +1,220 @@
+export type ElementType =
+  | 'rect'
+  | 'ellipse'
+  | 'diamond'
+  | 'line'
+  | 'arrow'
+  | 'freehand'
+  | 'text';
+
+export type ToolType = 'select' | 'hand' | ElementType;
+export type StrokeDash = 'solid' | 'dashed' | 'dotted';
+export type AnchorSide = 'top' | 'right' | 'bottom' | 'left';
+export type RouteMode = 'straight' | 'orthogonal';
+export type ArrowHead = 'none' | 'arrow' | 'dot';
+export type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+export type AlignDirection = 'left' | 'center-h' | 'right' | 'top' | 'center-v' | 'bottom';
+export type DistributeAxis = 'horizontal' | 'vertical';
+export type ZOrderAction = 'front' | 'forward' | 'backward' | 'back';
+export type FontFamilyKey = 'sans' | 'serif' | 'mono';
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface Bounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ViewportState {
+  panX: number;
+  panY: number;
+  zoom: number; // 范围 [0.1, 5.0]
+}
+
+export interface ElementStyle {
+  stroke: string;
+  fill: string;             // 'none' 表示无填充
+  strokeWidth: number;      // 1 ~ 16
+  strokeDash: StrokeDash;
+  opacity: number;          // 0 ~ 1
+}
+
+export interface BaseElement {
+  id: string;
+  type: ElementType;
+  name: string;
+  groupId: string | null;
+  x: number;                // 世界坐标外接盒左上角 X
+  y: number;                // 世界坐标外接盒左上角 Y
+  width: number;
+  height: number;
+  rotation: number;         // 顺时针旋转角度（度），绕外接盒中心旋转
+  visible: boolean;
+  locked: boolean;
+  style: ElementStyle;
+}
+
+export interface ShapeLabel {
+  text: string;
+  fontFamily: FontFamilyKey;
+  fontSize: number;
+  color: string;
+}
+
+export interface RectElement extends BaseElement {
+  type: 'rect';
+  cornerRadius: number;
+  label?: ShapeLabel;
+}
+
+export interface EllipseElement extends BaseElement {
+  type: 'ellipse';
+  label?: ShapeLabel;
+}
+
+export interface DiamondElement extends BaseElement {
+  type: 'diamond';
+  label?: ShapeLabel;
+}
+
+export interface AnchorBinding {
+  elementId: string;
+  side: AnchorSide;
+}
+
+export interface ConnectorElement extends BaseElement {
+  type: 'line' | 'arrow';
+  startPoint: Point;
+  endPoint: Point;
+  startBinding: AnchorBinding | null;
+  endBinding: AnchorBinding | null;
+  startHead: ArrowHead;
+  endHead: ArrowHead;
+  routeMode: RouteMode;
+}
+
+export interface FreehandElement extends BaseElement {
+  type: 'freehand';
+  points: Point[];          // 相对于 (x, y) 的局部坐标点列
+}
+
+export interface TextElement extends BaseElement {
+  type: 'text';
+  text: string;
+  fontFamily: FontFamilyKey;
+  fontSize: number;
+  fontWeight: 'normal' | 'bold';
+  textAlign: 'left' | 'center' | 'right';
+  color: string;
+}
+
+export type CanvasElement =
+  | RectElement
+  | EllipseElement
+  | DiamondElement
+  | ConnectorElement
+  | FreehandElement
+  | TextElement;
+
+export type ConnectableShapeElement = RectElement | EllipseElement | DiamondElement;
+
+export interface ElementGroup {
+  id: string;
+  name: string;
+  collapsed: boolean;
+}
+
+export interface CanvasSettings {
+  background: string;
+  theme: 'light' | 'dark';
+  gridEnabled: boolean;
+  gridSize: number;         // 默认 20
+  snapEnabled: boolean;
+}
+
+export interface DocumentSchema {
+  schemaVersion: 1;
+  name: string;
+  updatedAt: string;
+  canvas: CanvasSettings;
+  elements: CanvasElement[]; // 数组顺序即 Z-index（索引越大越靠上）
+  groups: Record<string, ElementGroup>;
+}
+
+export interface DocumentSnapshot {
+  elements: CanvasElement[];
+  groups: Record<string, ElementGroup>;
+}
+
+export interface HistoryState {
+  past: DocumentSnapshot[];
+  future: DocumentSnapshot[];
+  pendingSnapshot: DocumentSnapshot | null;
+  maxDepth: number;
+}
+
+export interface SnapGuide {
+  orientation: 'vertical' | 'horizontal';
+  position: number;
+  start: number;
+  end: number;
+}
+
+export interface SnapResult {
+  dx: number;
+  dy: number;
+  guides: SnapGuide[];
+}
+
+export interface AnchorPoint {
+  elementId: string;
+  side: AnchorSide;
+  x: number;
+  y: number;
+}
+
+export interface ExportOptions {
+  format: 'svg' | 'png';
+  scope: 'all' | 'selection';
+  background: 'transparent' | 'white' | 'canvas';
+  scale: 1 | 2 | 3;
+  padding: number;
+}
+
+export interface ContextMenuState {
+  screenX: number;
+  screenY: number;
+  worldPoint: Point;
+  targetElementId: string | null;
+}
+
+export interface ToastMessage {
+  id: string;
+  type: 'info' | 'success' | 'error';
+  message: string;
+}
+
+export interface ColorPalette {
+  id: string;
+  name: string;
+  description: string;
+  swatches: Array<{
+    name: string;
+    stroke: string;
+    fill: string;
+    textColor: string;
+  }>;
+}
+
+export interface DiagramTemplate {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  document: DocumentSchema;
+}

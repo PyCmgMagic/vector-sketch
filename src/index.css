@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --chrome: #f8fafc;
+  --surface: #ffffff;
+  --border: #e2e8f0;
+  --canvas: #ffffff;
+  --dot: #cbd5e1;
+  --primary: #2563eb;
+  --guide: #ec4899;
+  --anchor: #10b981;
+  --ink: #0f172a;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --chrome: #0f172a;
+  --surface: #1e293b;
+  --border: #334155;
+  --canvas: #111827;
+  --dot: #334155;
+  --primary: #3b82f6;
+  --guide: #f472b6;
+  --anchor: #34d399;
+  --ink: #f8fafc;
+}
+
+.canvas-no-select {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.canvas-no-select :is(input, textarea, [contenteditable="true"]) {
+  -webkit-user-select: text;
+  user-select: text;
+}
