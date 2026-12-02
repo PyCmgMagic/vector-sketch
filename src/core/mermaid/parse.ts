@@ -57,9 +57,9 @@ export function parseFlowchart(source: string): Flowchart {
     while (rest && !rest.startsWith('%%')) {
       if (!direction) {
         const header = /^flowchart\s+(TD|LR)(?=\s|;|$)/.exec(rest);
-        if (!header) fail('首行应为 flowchart TD 或 flowchart LR');
-        direction = header![1] as Flowchart['direction'];
-        take(header![0]);
+        if (!header) return fail('首行应为 flowchart TD 或 flowchart LR');
+        direction = header[1] as Flowchart['direction'];
+        take(header[0]);
       } else {
         let from = node();
         while (take('-->')) {

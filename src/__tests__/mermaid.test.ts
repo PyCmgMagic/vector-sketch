@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { ConnectorElement } from '../core/model/types';
+import { isConnectableShape } from '../core/connectors/anchors';
+import { layoutFlowchart } from '../core/mermaid/layout';
 import { parseFlowchart } from '../core/mermaid/parse';
 
 describe('Mermaid 流程图子集', () => {
@@ -28,5 +31,28 @@ describe('Mermaid 流程图子集', () => {
     ['flowchart TD\nA\nB -.-> C', 3], ['flowchart LR\nA -->|未结束 B', 2],
   ])('按源文件行号报错', (source, line) => {
     expect(() => parseFlowchart(source)).toThrow(`第 ${line} 行`);
+  });
+});
+
+describe('绘图元素布局', () => {
+  it.each(['TD', 'LR'])('按 %s 布置分支、汇合、回边和孤立节点', direction => {
+    const elements = layoutFlowchart(parseFlowchart(`flowchart ${direction}
+      A[入口] --> B{检查} -->|通过| D[(数据)]
+      A --> C(人工复核) --> D
+      D --> A
+      E[独立记录]`), { x: 90, y: 120 });
+    const nodes = elements.filter(isConnectableShape);
+    expect(nodes).toHaveLength(5);
+    for (const [i, node] of nodes.entries()) {
+      for (const other of nodes.slice(i + 1)) {
+        expect(node.x + node.width <= other.x || other.x + other.width <= node.x
+          || node.y + node.height <= other.y || other.y + other.height <= node.y).toBe(true);
+      }
+    }
+    const links = elements.filter((el): el is ConnectorElement => el.type === 'arrow');
+    const labelled = links.find(el => el.label?.text === '通过')!;
+    expect(labelled.startBinding?.elementId).toBe(nodes[1].id);
+    expect(nodes.some(el => el.id === labelled.endBinding?.elementId && el.type === 'cylinder')).toBe(true);
+    expect(labelled.startBinding?.side).toBe(direction === 'LR' ? 'right' : 'bottom');
   });
 });
