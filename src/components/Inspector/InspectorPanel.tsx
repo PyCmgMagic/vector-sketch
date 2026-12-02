@@ -3,13 +3,14 @@ import {
   AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart,
   AlignHorizontalSpaceBetween, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd,
   AlignVerticalJustifyStart, AlignVerticalSpaceBetween, Blocks, BoxSelect, ChevronRight,
-  CircleSlash, Group, LockKeyhole, Moon, PanelsTopLeft, SlidersHorizontal, Sun, Ungroup,
+  CircleSlash, Group, LockKeyhole, Moon, PanelsTopLeft, Sun, Ungroup,
 } from 'lucide-react';
 import { isConnectableShape } from '../../core/connectors/anchors';
 import type { CanvasElement, ColorPalette, ElementStyle } from '../../core/model/types';
 import { COLOR_PALETTES } from '../../presets/palettes';
 import { useEditorStore } from '../../store/useEditorStore';
-import { button, ColorField, control, row, Section, Slider } from './Fields';
+import { layerTypes } from '../LayerPanel/LayerRow';
+import { button, ColorField, row, Section, SelectField, Slider } from './Fields';
 import { shapeLabel, TransformFields, TypeFields } from './ElementProperties';
 
 const backgrounds = [
@@ -48,9 +49,9 @@ function CanvasFields() {
     <Section title="网格与吸附">
       <Switch label="显示网格" checked={canvas.gridEnabled} onChange={() => update({ gridEnabled: !canvas.gridEnabled })} />
       <label className={row}>网格大小
-        <select className={control} value={canvas.gridSize} onChange={e => update({ gridSize: Number(e.target.value) })}>
+        <SelectField value={canvas.gridSize} onChange={e => update({ gridSize: Number(e.target.value) })}>
           {Array.from(new Set([10, 20, 40, canvas.gridSize])).map(size => <option key={size} value={size}>{size} px</option>)}
-        </select>
+        </SelectField>
       </label>
       <Switch label="智能吸附" checked={canvas.snapEnabled} onChange={() => update({ snapEnabled: !canvas.snapEnabled })} />
     </Section>
@@ -99,6 +100,8 @@ function AppearanceFields({ selected }: { selected: CanvasElement[] }) {
     update(ids, el => el.style[key] === value ? el : { ...el, style: { ...el.style, [key]: value } });
   }
   const opacity = common('opacity');
+  const editable = selected.filter(el => !el.locked);
+  const shadowEnabled = (editable.length ? editable : selected).every(el => el.style.shadow === true);
   return <Section title="外观样式">
     <ColorField label="描边色" value={common('stroke')} onChange={color => apply('stroke', color)} />
     <div className={row}>
@@ -114,6 +117,7 @@ function AppearanceFields({ selected }: { selected: CanvasElement[] }) {
     </div>
     <Slider label="不透明度" min={0} max={100} unit="%" value={opacity === undefined ? undefined : Math.round(opacity * 100)}
       onChange={v => apply('opacity', v / 100)} />
+    <Switch label="柔和投影" checked={shadowEnabled} onChange={() => apply('shadow', !shadowEnabled)} />
   </Section>;
 }
 
@@ -122,7 +126,9 @@ function PaletteFields({ selected }: { selected: CanvasElement[] }) {
   function apply(swatch: ColorPalette['swatches'][number]) {
     update(selected.map(el => el.id), el => {
       const style = { ...el.style, stroke: swatch.stroke, fill: swatch.fill };
-      if (isConnectableShape(el)) return { ...el, style, label: { ...shapeLabel(el), color: swatch.textColor } };
+      if (isConnectableShape(el) || el.type === 'line' || el.type === 'arrow') {
+        return { ...el, style, label: { ...shapeLabel(el), color: swatch.textColor } };
+      }
       if (el.type === 'text') return { ...el, style, color: swatch.textColor };
       return { ...el, style };
     });
@@ -155,7 +161,7 @@ export function InspectorPanel() {
   if (!open) return null;
   const single = selected.length === 1 ? selected[0] : undefined;
   const locked = selected.length > 0 && selected.every(el => el.locked);
-  const Icon = !selected.length ? PanelsTopLeft : single ? SlidersHorizontal : BoxSelect;
+  const Icon = !selected.length ? PanelsTopLeft : single ? layerTypes[single.type].icon : BoxSelect;
   return <aside data-theme={theme} aria-label="属性检视器"
     className="flex h-full min-h-0 w-[268px] max-w-full shrink-0 flex-col border-l border-(--border) bg-(--chrome) text-xs text-(--ink) [&_button[aria-pressed=true]:not([style])]:border-(--primary) [&_button[aria-pressed=true]:not([style])]:text-(--primary) [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-1 [&_:focus-visible]:outline-(--primary)">
     <div className="flex min-h-11 shrink-0 items-center gap-2 border-b border-(--border) px-3.5">

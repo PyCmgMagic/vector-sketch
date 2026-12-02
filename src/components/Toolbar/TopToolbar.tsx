@@ -1,5 +1,5 @@
 import {
-  ArrowUpRight, Circle, CircleHelp, Diamond, FileOutput, FilePlus2, FolderOpen,
+  ArrowUpRight, Blocks, Circle, CircleHelp, Diamond, FileOutput, FilePlus2, FolderOpen,
   Grid2X2, Hand, LayoutTemplate, Magnet, Moon, MousePointer2, PanelLeft,
   PanelRight, Pencil, PenTool, Redo2, Save, Slash, Square, Sun, Type, Undo2,
   type LucideIcon,
@@ -51,7 +51,7 @@ function DocumentTitle() {
   const name = useEditorStore(state => state.document.name);
   return (
     <input key={name} type="text" defaultValue={name} aria-label="文档标题" title={`重命名「${name}」`}
-      className="w-24 min-w-0 truncate rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm font-semibold hover:border-(--border) focus:border-(--primary) focus:bg-(--surface) focus:outline-none xl:w-36"
+      className="w-44 min-w-0 truncate rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm font-semibold hover:border-(--border) focus:border-(--primary) focus:bg-(--surface) focus:outline-none lg:w-56"
       onFocus={event => event.currentTarget.select()}
       onBlur={event => {
         const input = event.currentTarget;
@@ -82,22 +82,23 @@ function Separator() {
 export function TopToolbar({
   onRequestOpenFile, onRequestSaveFile, onTogglePanel,
 }: ToolbarProps) {
-  const { canvas, activeTool, canUndo, canRedo, leftOpen, rightOpen } = useEditorStore(useShallow(state => ({
+  const { canvas, activeTool, canUndo, canRedo, leftOpen, rightOpen, libraryOpen } = useEditorStore(useShallow(state => ({
     canvas: state.document.canvas,
     activeTool: state.activeTool,
     canUndo: state.history.past.length > 0,
     canRedo: state.history.future.length > 0,
     leftOpen: state.leftPanelOpen,
     rightOpen: state.rightPanelOpen,
+    libraryOpen: state.leftPanelOpen && state.leftPanelTab === 'library',
   })));
-  const { undo, redo, setActiveTool, updateCanvasSettings, setModalOpen } = useEditorStore.getState();
+  const { undo, redo, setActiveTool, updateCanvasSettings, setModalOpen, setLeftPanelTab } = useEditorStore.getState();
   const dark = canvas.theme === 'dark';
 
   return (
     <header aria-label="顶部工具栏" data-theme={canvas.theme}
       className="w-full min-w-0 shrink-0 border-b border-(--border) bg-(--chrome) text-(--ink)">
       <div className="editor-tools">
-        <div role="group" aria-label="文档" className="flex items-center">
+        <div role="group" aria-label="文档" className="flex max-w-full items-center">
           <span role="img" aria-label="VectorDraft" title="VectorDraft"
             className="mr-1 inline-flex size-7 items-center justify-center rounded-lg bg-blue-700 text-white">
             <PenTool size={18} aria-hidden="true" />
@@ -111,11 +112,16 @@ export function TopToolbar({
           <ToolbarButton icon={LayoutTemplate} label="模板库" onClick={() => setModalOpen('template', true)} />
         </div>
         <div role="group" aria-label="绘图工具"
-          className="flex items-center rounded-lg border border-(--border) bg-(--surface) p-0.5">
+          className="flex max-w-full flex-wrap items-center justify-center rounded-lg border border-(--border) bg-(--surface) p-0.5">
           {drawingTools.map(({ tool, icon, label, key }) => (
             <ToolbarButton key={tool} icon={icon} label={label} shortcut={key}
               pressed={activeTool === tool} onClick={() => setActiveTool(tool)} />
           ))}
+          <Separator />
+          <ToolbarButton icon={Blocks} label="组件库" pressed={libraryOpen} onClick={() => {
+            setLeftPanelTab('library');
+            if (!leftOpen) onTogglePanel('left');
+          }} />
         </div>
         <div role="group" aria-label="工作区" className="flex items-center justify-self-end">
           <ToolbarButton icon={Undo2} label="撤销" shortcut="Ctrl/⌘+Z" disabled={!canUndo} onClick={undo} />

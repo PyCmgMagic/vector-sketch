@@ -1,7 +1,7 @@
 import { useRef, useState, type DragEvent } from 'react';
 import {
-  Circle, Diamond, Eye, EyeOff, Lock, Minus, MoveUpRight, Pencil,
-  RectangleHorizontal, Type, Unlock, type LucideIcon,
+  Circle, Database, Diamond, Eye, EyeOff, FileText, Frame, Hexagon, Lock, Minus,
+  MoveUpRight, Pencil, RectangleHorizontal, Type, Unlock, type LucideIcon,
 } from 'lucide-react';
 import type { CanvasElement, ElementType } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
@@ -10,6 +10,10 @@ export const layerTypes: Record<ElementType, { name: string; icon: LucideIcon }>
   rect: { name: '矩形', icon: RectangleHorizontal },
   ellipse: { name: '椭圆', icon: Circle },
   diamond: { name: '菱形', icon: Diamond },
+  cylinder: { name: '数据库', icon: Database },
+  parallelogram: { name: '输入输出', icon: Hexagon },
+  document: { name: '文档', icon: FileText },
+  frame: { name: '模块容器', icon: Frame },
   line: { name: '直线', icon: Minus },
   arrow: { name: '箭头', icon: MoveUpRight },
   freehand: { name: '画笔', icon: Pencil },
@@ -85,7 +89,7 @@ export function LayerRow({ element, selected }: { element: CanvasElement; select
         aria-label={name + '（' + typeName + '）'}
         aria-pressed={selected}
         title={name + ' · ' + typeName + '（双击或 F2 重命名）'}
-        onClick={event => store().selectElementWithGroup(id, { additive: event.shiftKey })}
+        onClick={event => store().selectElementWithGroup(id, { additive: event.shiftKey, bypassGroup: true })}
         onDoubleClick={startRename}
         onKeyDown={event => {
           if (event.key === 'F2') {

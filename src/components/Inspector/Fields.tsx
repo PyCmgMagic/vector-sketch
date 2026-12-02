@@ -1,10 +1,19 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { roundCoord } from '../../core/geometry/bounds';
 import type { DocumentSnapshot } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
 
 export const control = 'h-8 min-w-0 rounded-md border border-(--border) bg-(--surface) px-2 text-xs';
 export const button = control + ' inline-flex items-center justify-center gap-1.5 hover:border-(--primary) disabled:opacity-40 disabled:hover:border-(--border)';
 export const row = 'flex min-h-8 items-center justify-between gap-2';
+
+export function SelectField(props: ComponentProps<'select'>) {
+  return <span className="relative inline-grid min-w-0 items-center">
+    <select {...props} className={control + ' appearance-none py-0 pr-7 leading-normal'} />
+    <ChevronDown size={13} aria-hidden="true" className="pointer-events-none absolute right-2 opacity-65" />
+  </span>;
+}
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section className="space-y-3 border-b border-(--border) px-3.5 py-3.5">
@@ -13,13 +22,13 @@ export function Section({ title, children }: { title: string; children: ReactNod
   </section>;
 }
 
-export function NumberField({ label, value, onCommit, min, unit }: {
-  label: string; value: number; onCommit: (value: number) => void; min?: number; unit?: string;
+export function NumberField({ label, value, onCommit, min, unit, integer = false }: {
+  label: string; value: number; onCommit: (value: number) => void; min?: number; unit?: string; integer?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   return <label className={control + ' flex items-center gap-1.5 focus-within:border-(--primary)'}>
     <span className="shrink-0 opacity-75">{label}</span>
-    <input type="number" step="any" min={min} value={draft ?? value}
+    <input type="number" step="any" min={min} value={draft ?? (integer ? roundCoord(value) : value)}
       className="w-full min-w-0 text-right font-mono tabular-nums" aria-label={label}
       onChange={e => setDraft(e.target.value)}
       onKeyDown={e => {
@@ -27,14 +36,16 @@ export function NumberField({ label, value, onCommit, min, unit }: {
         if (e.key === 'Enter') e.currentTarget.blur();
         if (e.key === 'Escape') {
           e.stopPropagation();
-          setDraft(null);
-          e.currentTarget.value = String(value);
+          if (draft !== null) e.currentTarget.value = '';
           e.currentTarget.blur();
         }
       }}
       onBlur={e => {
-        const next = e.currentTarget.valueAsNumber;
-        if (Number.isFinite(next) && e.currentTarget.validity.valid && next !== value) onCommit(next);
+        const input = e.currentTarget.valueAsNumber;
+        const next = integer ? roundCoord(input) : input;
+        if (draft !== null && Number.isFinite(next) && e.currentTarget.validity.valid && next !== value) {
+          onCommit(next);
+        }
         setDraft(null);
       }} />
     {unit && <span aria-hidden="true" className="opacity-65">{unit}</span>}
@@ -58,16 +69,28 @@ export function ColorField({ label, value, onChange }: {
   </label>;
 }
 
-export function Slider({ label, value, min, max, unit, onChange }: {
-  label: string; value?: number; min: number; max: number; unit: string; onChange: (value: number) => void;
-}) {
+// Keep a continuous edit in one undo step, even if selection changes before blur.
+export function useFieldTransaction() {
   const snapshot = useRef<DocumentSnapshot | null>(null);
+  function begin() {
+    const store = useEditorStore.getState();
+    if (store.history.pendingSnapshot) return;
+    store.beginTransaction();
+    snapshot.current = useEditorStore.getState().history.pendingSnapshot;
+  }
   function finish() {
     const store = useEditorStore.getState();
     if (snapshot.current && store.history.pendingSnapshot === snapshot.current) store.commitTransaction();
     snapshot.current = null;
   }
   useEffect(() => finish, []);
+  return { begin, finish };
+}
+
+export function Slider({ label, value, min, max, unit, onChange }: {
+  label: string; value?: number; min: number; max: number; unit: string; onChange: (value: number) => void;
+}) {
+  const { begin, finish } = useFieldTransaction();
   return <label className="block">
     <span className="flex justify-between">
       {label}<span className="font-mono text-[11px] tabular-nums">{value === undefined ? '混合' : value + unit}</span>
@@ -79,8 +102,7 @@ export function Slider({ label, value, min, max, unit, onChange }: {
         const store = useEditorStore.getState();
         if (!e.isPrimary || e.button !== 0 || store.history.pendingSnapshot) return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        store.beginTransaction();
-        snapshot.current = useEditorStore.getState().history.pendingSnapshot;
+        begin();
       }}
       onChange={e => onChange(e.currentTarget.valueAsNumber)}
       onPointerUp={finish} onLostPointerCapture={finish} onPointerCancel={finish} onBlur={finish} />

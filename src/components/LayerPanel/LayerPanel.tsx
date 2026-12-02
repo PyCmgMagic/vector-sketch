@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, ChevronDown, ChevronRight,
-  Folder, FolderOpen, Group, Layers, Search, Ungroup, type LucideIcon,
+  Folder, FolderOpen, Group, Layers, LayoutGrid, Search, Ungroup, type LucideIcon,
 } from 'lucide-react';
 import type { CanvasElement, ElementGroup, ZOrderAction } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
+import { ComponentLibrary } from './ComponentLibrary';
 import { LayerRow, iconButton, layerTypes } from './LayerRow';
 import { reorderSelection } from './layerOrder';
 
@@ -39,10 +40,9 @@ function buildOutline(elements: CanvasElement[], groups: Record<string, ElementG
   return outline;
 }
 
-function PanelContents() {
+function LayerOutline() {
   const elements = useEditorStore(state => state.document.elements);
   const groups = useEditorStore(state => state.document.groups);
-  const theme = useEditorStore(state => state.document.canvas.theme);
   const selectedIds = useEditorStore(state => state.selectedIds);
   const [search, setSearch] = useState('');
   const [foldedMatches, setFoldedMatches] = useState<Set<string>>(() => new Set());
@@ -110,14 +110,8 @@ function PanelContents() {
   }).filter(row => row !== null);
 
   return (
-    <aside aria-label="图层大纲" data-theme={theme}
-      className="flex h-full min-h-0 w-[248px] max-w-full shrink-0 flex-col border-r border-[var(--border)] bg-[var(--chrome)] text-xs text-[var(--ink)]">
-      <header className="border-b border-[var(--border)] px-3 py-3">
-        <div className="mb-2.5 flex items-center gap-2">
-          <Layers size={15} aria-hidden="true" />
-          <h2 className="font-semibold">图层</h2>
-          <span aria-label={'共 ' + elements.length + ' 个元素'} className="ml-auto tabular-nums opacity-65">{elements.length}</span>
-        </div>
+    <>
+      <header className="border-b border-[var(--border)] px-3 pb-3">
         <label className="flex h-8 items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 focus-within:border-[var(--primary)]">
           <Search size={14} aria-hidden="true" className="shrink-0 opacity-60" />
           <input type="search" aria-label="搜索图层名称或类型" placeholder="搜索图层" value={search}
@@ -149,6 +143,62 @@ function PanelContents() {
           <Ungroup size={15} aria-hidden="true" />
         </button>
       </div>
+    </>
+  );
+}
+
+const tabs = [
+  { id: 'library', icon: LayoutGrid, label: '组件库' },
+  { id: 'layers', icon: Layers, label: '图层' },
+] as const;
+
+function PanelContents() {
+  const active = useEditorStore(state => state.leftPanelTab);
+  const setActive = useEditorStore(state => state.setLeftPanelTab);
+  const theme = useEditorStore(state => state.document.canvas.theme);
+  const count = useEditorStore(state => state.document.elements.length);
+  const prefix = useId();
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+
+  return (
+    <aside aria-label={active === 'layers' ? '图层大纲' : '组件库'} data-theme={theme}
+      className="flex h-full min-h-0 w-[248px] max-w-full shrink-0 flex-col border-r border-[var(--border)] bg-[var(--chrome)] text-xs text-[var(--ink)]">
+      <div className="shrink-0 px-3 py-3">
+        <div role="tablist" aria-label="左侧面板" className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--border)] bg-[var(--chrome)] p-1">
+          {tabs.map(({ id, icon: Icon, label }, index) => (
+            <button key={id} id={prefix + '-tab-' + id} role="tab" type="button"
+              ref={button => { buttons.current[index] = button; }}
+              aria-selected={active === id} aria-controls={prefix + '-panel-' + id}
+              tabIndex={active === id ? 0 : -1}
+              className="flex h-8 items-center justify-center gap-1.5 rounded-md font-medium hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--primary)] aria-selected:bg-[var(--surface)] aria-selected:text-[var(--primary)] aria-selected:shadow-sm"
+              onClick={() => setActive(id)}
+              onKeyDown={event => {
+                let next: number;
+                switch (event.key) {
+                  case 'ArrowLeft':
+                  case 'ArrowRight': next = 1 - index; break;
+                  case 'Home': next = 0; break;
+                  case 'End': next = tabs.length - 1; break;
+                  default: return;
+                }
+                event.preventDefault();
+                setActive(tabs[next].id);
+                buttons.current[next]?.focus();
+              }}>
+              <Icon size={14} aria-hidden="true" />
+              <span className="tabular-nums">{id === 'layers' ? `${label} (${count})` : label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <section id={prefix + '-panel-library'} role="tabpanel" aria-labelledby={prefix + '-tab-library'}
+        hidden={active !== 'library'} className="min-h-0 flex-1 overflow-y-auto">
+        {active === 'library' && <ComponentLibrary />}
+      </section>
+      <section id={prefix + '-panel-layers'} role="tabpanel" aria-labelledby={prefix + '-tab-layers'}
+        hidden={active !== 'layers'} className="flex min-h-0 flex-1 flex-col">
+        <LayerOutline />
+      </section>
     </aside>
   );
 }
