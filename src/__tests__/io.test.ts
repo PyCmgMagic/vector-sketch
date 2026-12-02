@@ -359,3 +359,20 @@ describe('灰度打印', () => {
     expect(color).not.toContain('vd-grayscale');
   });
 });
+
+
+describe('嵌入图片导出', () => {
+  it('在图片上保留缩放、旋转及透明度，SVG 和灰度 SVG 都内嵌同一图像', () => {
+    const src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+    const image = { ...rect, type: 'image' as const, x: 0, y: 0, width: 80, height: 40, rotation: 90,
+      style: { ...style, opacity: 0.5 }, src };
+    const doc = page(image);
+    for (const colorMode of ['color', 'grayscale'] as const) {
+      const svg = generateCleanSvg(doc, [], { ...options, colorMode });
+      expect(svg).toContain(`preserveAspectRatio="none" href="${src}"`);
+      expect(svg).toContain('opacity="0.5" transform="rotate(90 40 20)"');
+      expect(viewBox(svg)).toEqual([20, -20, 40, 80]);
+    }
+    expect(generateCleanSvg(doc, [], { ...options, scope: 'selection' })).not.toContain('<image ');
+  });
+});

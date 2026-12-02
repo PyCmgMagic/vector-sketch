@@ -1,3 +1,4 @@
+import { imageSourceError } from './imageSource';
 import { isConnectableShape } from '../connectors/anchors';
 import type {
   AnchorBinding,
@@ -25,6 +26,7 @@ const defaults: Record<ElementType, {
   line: { name: '直线', width: 120, height: 0, style: { fill: 'none' } },
   arrow: { name: '箭头', width: 120, height: 0, style: { fill: 'none' } },
   freehand: { name: '画笔', width: 80, height: 32, style: { fill: 'none' } },
+  image: { name: '图片', width: 160, height: 120, style: { stroke: 'none', fill: 'none' } },
   text: { name: '文本', width: 120, height: 32, style: { fill: 'none' } },
 };
 
@@ -111,6 +113,12 @@ export function createElement(
         endHead: options.endHead ?? (type === 'arrow' ? 'arrow' : 'none'),
         routeMode: options.routeMode ?? 'straight',
       };
+    }
+    case 'image': {
+      const src = 'src' in partial ? partial.src : undefined;
+      const error = imageSourceError(src);
+      if (error || !src) throw new Error(error ?? '图片缺少数据');
+      return { ...base, type, src };
     }
     case 'freehand': {
       const points = 'points' in partial ? partial.points : undefined;

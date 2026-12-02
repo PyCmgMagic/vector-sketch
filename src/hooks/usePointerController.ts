@@ -484,7 +484,7 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     if (!el || el.locked) return;
     e.preventDefault();
     store.selectElementWithGroup(el.id, { bypassGroup: true });
-    if (el.type !== 'freehand') store.setEditingElementId(el.id);
+    if (el.type !== 'freehand' && el.type !== 'image') store.setEditingElementId(el.id);
   }
 
   function onContextMenu(e: SvgMouse) {

@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { CanvasViewport } from './components/Canvas/CanvasViewport';
+import { insertImageFiles } from './components/Canvas/imageImport';
 import { InspectorPanel } from './components/Inspector/InspectorPanel';
 import { LayerPanel } from './components/LayerPanel/LayerPanel';
 import { ContextMenu } from './components/Overlays/ContextMenu';
@@ -37,8 +38,14 @@ function DraftSaveNotice() {
 export default function App() {
   const theme = useEditorStore(s => s.document.canvas.theme);
   const fileInput = useRef<HTMLInputElement>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const imageTarget = useRef<number>(0);
   const viewport = useRef<HTMLElement>(null);
   const openFile = useCallback(() => fileInput.current?.click(), []);
+  const openImages = () => {
+    imageTarget.current = useEditorStore.getState().documentSession;
+    imageInput.current?.click();
+  };
   const getCanvasSize = useCallback(() => ({
     width: viewport.current?.clientWidth ?? 0,
     height: viewport.current?.clientHeight ?? 0,
@@ -91,7 +98,7 @@ export default function App() {
 
   return (
     <div data-theme={theme} className="flex h-dvh flex-col overflow-hidden bg-(--chrome) text-(--ink)">
-      <TopToolbar onRequestOpenFile={openFile} onRequestSaveFile={saveLocalDocument} onTogglePanel={togglePanel} />
+      <TopToolbar onRequestOpenFile={openFile} onRequestSaveFile={saveLocalDocument} onInsertImage={openImages} onTogglePanel={togglePanel} />
       <div className="editor-workspace relative flex min-h-0 flex-1">
         <LayerPanel />
         <main ref={viewport} aria-label="绘图工作区" className="relative min-w-0 flex-1">
@@ -105,6 +112,14 @@ export default function App() {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (file) void readDocument(file, fitContent);
+        }} />
+      <input ref={imageInput} type="file" hidden multiple accept="image/*" aria-label="选择图片文件"
+        onChange={event => {
+          const files = Array.from(event.currentTarget.files ?? []);
+          event.currentTarget.value = '';
+          if (imageTarget.current === useEditorStore.getState().documentSession) {
+            void insertImageFiles(files, getCanvasSize());
+          }
         }} />
       <ExportModal />
       <TemplateModal onAfterLoad={fitContent} />

@@ -1,3 +1,4 @@
+import { imageSourceError } from '../model/imageSource'
 import type { DocumentSchema } from '../model/types'
 import { validateDocument, type ValidationResult } from '../model/validator'
 
@@ -33,6 +34,11 @@ function saveTabDraft(text: string): boolean {
 }
 
 export function serializeDocument(doc: DocumentSchema): string {
+  for (const element of doc.elements) {
+    if (element.type !== 'image') continue
+    const error = imageSourceError(element.src)
+    if (error) throw new Error(error)
+  }
   return JSON.stringify(doc, null, 2)
 }
 

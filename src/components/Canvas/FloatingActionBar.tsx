@@ -25,6 +25,7 @@ function Action({ label, icon: Icon, run, pressed, danger }: {
 }
 
 function applySwatch(element: CanvasElement, swatch: ColorPalette['swatches'][number]): CanvasElement {
+  if (element.type === 'image') return element;
   const style = { ...element.style, stroke: swatch.stroke, fill: swatch.fill };
   if (element.type === 'text') return { ...element, style, color: swatch.textColor };
   if (element.type === 'freehand') return { ...element, style };
@@ -101,16 +102,18 @@ export const FloatingActionBar = memo(function FloatingActionBar({
   return (
     <div role="group" aria-label="选区快捷操作" ref={toolbar}
       className="absolute z-10 flex w-max max-w-[calc(100%-8px)] items-center gap-0.5 overflow-x-auto rounded-full border border-(--border) bg-(--surface) p-1 text-(--ink) shadow-md">
-      {COLOR_PALETTES[0].swatches.map(swatch => (
-        <button type="button" key={swatch.name} title={swatch.name + '配色'} aria-label={swatch.name + '配色'}
-          className={buttonStyle + ' w-6'} onClick={() => store.updateElements(selectedIds, el => applySwatch(el, swatch))}>
-          <span aria-hidden="true" className="grid size-4 place-items-center rounded-full border"
-            style={{ borderColor: swatch.stroke, backgroundColor: swatch.fill }}>
-            <span className="size-1.5 rounded-full" style={{ backgroundColor: swatch.stroke }} />
-          </span>
-        </button>
-      ))}
-      <span aria-hidden="true" className="mx-0.5 h-4 shrink-0 border-l border-(--border)" />
+      {editable.some(el => el.type !== 'image') && <>
+        {COLOR_PALETTES[0].swatches.map(swatch => (
+          <button type="button" key={swatch.name} title={swatch.name + '配色'} aria-label={swatch.name + '配色'}
+            className={buttonStyle + ' w-6'} onClick={() => store.updateElements(selectedIds, el => applySwatch(el, swatch))}>
+            <span aria-hidden="true" className="grid size-4 place-items-center rounded-full border"
+              style={{ borderColor: swatch.stroke, backgroundColor: swatch.fill }}>
+              <span className="size-1.5 rounded-full" style={{ backgroundColor: swatch.stroke }} />
+            </span>
+          </button>
+        ))}
+        <span aria-hidden="true" className="mx-0.5 h-4 shrink-0 border-l border-(--border)" />
+      </>}
       <Action label="柔和投影" icon={Blend} pressed={shadow}
         run={() => store.updateElements(selectedIds, el => ({ ...el, style: { ...el.style, shadow: !shadow } }))} />
       <Action label="复刻" icon={CopyPlus} run={store.duplicateSelection} />

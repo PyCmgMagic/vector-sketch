@@ -1,3 +1,4 @@
+import { imageSourceError } from './imageSource';
 import { isConnectableShape } from '../connectors/anchors';
 import type {
   AnchorBinding, CanvasElement, CanvasSettings, DocumentSchema, ElementGroup,
@@ -89,7 +90,7 @@ function arrayOf<T>(read: Reader<T>): Reader<T[]> {
 }
 
 const elementType = choice('rect', 'ellipse', 'diamond', 'cylinder', 'parallelogram', 'document', 'frame',
-  'line', 'arrow', 'freehand', 'text');
+  'line', 'arrow', 'freehand', 'text', 'image');
 const fontFamily = choice('sans', 'serif', 'mono');
 const arrowHead = choice('none', 'arrow', 'dot');
 
@@ -184,6 +185,12 @@ function element(value: unknown, path: string): CanvasElement {
       if (points.length === 0) return invalid(`${path}.points`, '画笔至少需要一个点');
       return { ...base, type, points };
     }
+    case 'image':
+      return { ...base, type, src: field('src', (v, path) => {
+        const src = string(v, path);
+        const error = imageSourceError(src);
+        return error ? invalid(path, error) : src;
+      }) };
     case 'text':
       return {
         ...base, type,

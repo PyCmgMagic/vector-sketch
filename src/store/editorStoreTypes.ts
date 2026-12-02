@@ -21,6 +21,7 @@ import type {
 export interface EditorStoreState {
   // 文档与历史
   document: DocumentSchema;
+  documentSession: number;
   history: HistoryState;
 
   // 选区、剪贴板与交互态

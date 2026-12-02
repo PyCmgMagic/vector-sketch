@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { ToolType } from '../core/model/types';
 import { reorderSelection } from '../components/LayerPanel/layerOrder';
+import { insertImageFiles, transferredFiles } from '../components/Canvas/imageImport';
 import { useEditorStore } from '../store/useEditorStore';
 
 interface KeyboardShortcutOptions {
@@ -27,6 +28,12 @@ function isEditing(target: EventTarget | null): boolean {
     || (editable !== null && editable.getAttribute('contenteditable') !== 'false');
 }
 
+// The native copy event writes useful text for other apps and replaces a
+// previously copied system image. Keep our rich shapes in the editor clipboard.
+export function copyCanvasSelection() {
+  if (!document.execCommand('copy')) useEditorStore.getState().copySelection();
+}
+
 export function useKeyboardShortcuts({
   onSave, onOpen, getCanvasSize,
 }: KeyboardShortcutOptions) {
@@ -37,6 +44,33 @@ export function useKeyboardShortcuts({
       const state = useEditorStore.getState();
       if (toolBeforeSpace !== null && state.activeTool === 'hand') state.setActiveTool(toolBeforeSpace);
       toolBeforeSpace = null;
+    }
+
+    function copy(event: ClipboardEvent) {
+      const state = useEditorStore.getState();
+      if (event.defaultPrevented || isEditing(event.target) || isEditing(document.activeElement)
+          || state.editingElementId !== null || state.exportModalOpen || state.templateModalOpen || state.shortcutModalOpen) return;
+      if (!state.selectedIds.length || !event.clipboardData) return;
+      state.copySelection();
+      const { clipboard } = useEditorStore.getState();
+      if (!clipboard) return;
+      event.clipboardData.setData('text/plain', clipboard.elements.map(el => el.name).join('\n'));
+      event.preventDefault();
+    }
+
+    function paste(event: ClipboardEvent) {
+      const state = useEditorStore.getState();
+      if (event.defaultPrevented || !event.clipboardData || isEditing(event.target) || isEditing(document.activeElement)
+          || state.editingElementId !== null || state.exportModalOpen || state.templateModalOpen || state.shortcutModalOpen
+          || state.contextMenu) return;
+      const files = transferredFiles(event.clipboardData);
+      if (files.length) {
+        event.preventDefault();
+        void insertImageFiles(files, getCanvasSize());
+      } else if (state.clipboard) {
+        event.preventDefault();
+        state.pasteClipboard();
+      }
     }
 
     function keydown(event: KeyboardEvent) {
@@ -78,9 +112,13 @@ export function useKeyboardShortcuts({
       if (command) {
         const letter = key.toLowerCase();
         if (event.shiftKey && letter !== 'z' && letter !== 'g') return;
+        // Let the platform send clipboardData on its normal paste shortcut.
+        // Preserve the alternate Ctrl/⌘ shortcut for the editor clipboard.
+        const nativePaste = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? event.metaKey : event.ctrlKey;
+        if (letter === 'v' && nativePaste) return;
         const actions: Record<string, () => void> = {
           z: event.shiftKey ? state.redo : state.undo, y: state.redo,
-          c: state.copySelection, v: state.pasteClipboard, d: state.duplicateSelection,
+          c: copyCanvasSelection, v: state.pasteClipboard, d: state.duplicateSelection,
           a: state.selectAll, g: event.shiftKey ? state.ungroupSelection : state.groupSelection,
           ']': () => reorderSelection('forward'), '[': () => reorderSelection('backward'),
           s: onSave, o: onOpen,
@@ -136,10 +174,14 @@ export function useKeyboardShortcuts({
 
     window.addEventListener('keydown', keydown);
     window.addEventListener('keyup', keyup);
+    window.addEventListener('copy', copy);
+    window.addEventListener('paste', paste);
     window.addEventListener('blur', releaseHand);
     return () => {
       window.removeEventListener('keydown', keydown);
       window.removeEventListener('keyup', keyup);
+      window.removeEventListener('copy', copy);
+      window.removeEventListener('paste', paste);
       window.removeEventListener('blur', releaseHand);
       releaseHand();
     };

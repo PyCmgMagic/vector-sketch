@@ -36,6 +36,10 @@ const MapArtwork = memo(function MapArtwork({ elements }: { elements: CanvasElem
       return <path key={el.id} d={connectorPathFromPoints(el.routeMode, points).d} fill="none" {...stroke} opacity={style.opacity} />;
     }
     const transform = el.rotation ? `rotate(${el.rotation} ${x + width / 2} ${y + height / 2})` : undefined;
+    if (el.type === 'image') {
+      return <image key={el.id} href={el.src} x={x} y={y} width={width} height={height}
+        preserveAspectRatio="none" transform={transform} opacity={style.opacity} />;
+    }
     if (el.type === 'freehand') {
       return <polyline key={el.id} points={el.points.map(p => `${x + p.x},${y + p.y}`).join(' ')}
         transform={transform} fill="none" {...stroke} opacity={style.opacity} />;

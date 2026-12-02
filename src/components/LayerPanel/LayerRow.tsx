@@ -1,12 +1,13 @@
 import { useRef, useState, type DragEvent } from 'react';
 import {
-  Circle, Database, Diamond, Eye, EyeOff, FileText, Frame, Hexagon, Lock, Minus,
+  Circle, Database, Diamond, Eye, EyeOff, FileText, Frame, Hexagon, Image as ImageIcon, Lock, Minus,
   MoveUpRight, Pencil, RectangleHorizontal, Type, Unlock, type LucideIcon,
 } from 'lucide-react';
 import type { CanvasElement, ElementType } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
 
 export const layerTypes: Record<ElementType, { name: string; icon: LucideIcon }> = {
+  image: { name: '图片', icon: ImageIcon },
   rect: { name: '矩形', icon: RectangleHorizontal },
   ellipse: { name: '椭圆', icon: Circle },
   diamond: { name: '菱形', icon: Diamond },

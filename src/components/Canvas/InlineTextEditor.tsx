@@ -61,7 +61,7 @@ function TextInput({ element, elements, viewport, background }: EditorProps & { 
       const measuredWidth = measureRef.current?.offsetWidth ?? element.width;
       store.updateElements([element.id], current => {
         if (current.type === 'text') return fitTextBox(current, text, measuredWidth);
-        if (current.type === 'freehand') return current;
+        if (current.type === 'freehand' || current.type === 'image') return current;
         const nextLabel = { ...textLayout(current).label, text };
         const name = isConnectableShape(current) ? updatedShapeName(current, text) : current.name;
         return { ...current, name, label: nextLabel };
@@ -111,6 +111,6 @@ function TextInput({ element, elements, viewport, background }: EditorProps & { 
 
 export function InlineTextEditor(props: EditorProps) {
   const { element } = props;
-  if (!element.visible || element.locked || element.type === 'freehand') return null;
+  if (!element.visible || element.locked || element.type === 'freehand' || element.type === 'image') return null;
   return <TextInput key={element.id} {...props} element={element} />;
 }

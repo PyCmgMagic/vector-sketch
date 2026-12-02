@@ -6,6 +6,7 @@ import {
   Magnet, Minus, Scan, SendToBack, SquareDashed, SquareStack, Trash2, Ungroup, type LucideIcon,
 } from 'lucide-react';
 import type { ContextMenuState } from '../../core/model/types';
+import { copyCanvasSelection } from '../../hooks/useKeyboardShortcuts';
 import { useEditorStore } from '../../store/useEditorStore';
 import { openSelectionExport } from './ExportModal';
 
@@ -161,7 +162,7 @@ function OpenMenu({ menu }: { menu: ContextMenuState }) {
     const atBottom = target.locked || targetIndex === 0;
     groups = [
       [
-        { label: '复制', icon: Copy, run: actions.copySelection },
+        { label: '复制', icon: Copy, run: copyCanvasSelection },
         paste,
         { label: '复刻', icon: CopyPlus, run: actions.duplicateSelection },
       ],

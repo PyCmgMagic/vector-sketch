@@ -1,6 +1,6 @@
 import {
   ArrowUpRight, Blocks, Circle, CircleHelp, Diamond, FileOutput, FilePlus2, FolderOpen,
-  Grid2X2, Hand, LayoutTemplate, Magnet, Moon, MousePointer2, PanelLeft,
+  Grid2X2, Hand, ImagePlus, LayoutTemplate, Magnet, Moon, MousePointer2, PanelLeft,
   PanelRight, Pencil, PenTool, Redo2, Save, Slash, Square, Sun, Type, Undo2,
   type LucideIcon,
 } from 'lucide-react';
@@ -11,6 +11,7 @@ import { useEditorStore } from '../../store/useEditorStore';
 type ToolbarProps = {
   onRequestOpenFile: () => void;
   onRequestSaveFile: () => void;
+  onInsertImage: () => void;
   onTogglePanel: (side: 'left' | 'right') => void;
 };
 
@@ -80,7 +81,7 @@ function Separator() {
 }
 
 export function TopToolbar({
-  onRequestOpenFile, onRequestSaveFile, onTogglePanel,
+  onRequestOpenFile, onRequestSaveFile, onInsertImage, onTogglePanel,
 }: ToolbarProps) {
   const { canvas, activeTool, canUndo, canRedo, leftOpen, rightOpen, libraryOpen } = useEditorStore(useShallow(state => ({
     canvas: state.document.canvas,
@@ -118,6 +119,7 @@ export function TopToolbar({
               pressed={activeTool === tool} onClick={() => setActiveTool(tool)} />
           ))}
           <Separator />
+          <ToolbarButton icon={ImagePlus} label="插入图片" onClick={onInsertImage} />
           <ToolbarButton icon={Blocks} label="组件库" pressed={libraryOpen} onClick={() => {
             setLeftPanelTab('library');
             if (!leftOpen) onTogglePanel('left');

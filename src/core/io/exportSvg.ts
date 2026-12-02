@@ -6,6 +6,7 @@ import { computeConnectorBounds, computeConnectorPathPoints, connectorPathFromPo
 import { isConnectableShape } from '../connectors/anchors'
 import { cylinderCapRadius, cylinderPaths, documentPath, parallelogramSkew } from '../geometry/shapes'
 
+import { imageSourceError } from '../model/imageSource'
 import { grayscalePaint, toGrayscaleDocument } from './grayscale'
 
 export const FONT_FAMILY_STACKS: Record<FontFamilyKey, string> = {
@@ -258,6 +259,16 @@ function render(el: CanvasElement, shapes: Map<string, CanvasElement>, bounds: E
         const d = documentPath(el, num)
         body = `<path d="${d}" ${styleAttributes(style, paint(style.fill))}/>`
       }
+      break
+    }
+    case 'image': {
+      for (const px of [x, x + width]) {
+        for (const py of [y, y + height]) bounds.add(rotate({ x: px, y: py }))
+      }
+      const error = imageSourceError(el.src)
+      if (error) throw new Error(error)
+      // A validated data URL has no XML attribute delimiters.
+      body = `<image x="${num(x)}" y="${num(y)}" width="${num(width)}" height="${num(height)}" preserveAspectRatio="none" href="${el.src}"/>`
       break
     }
     case 'text': {

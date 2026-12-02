@@ -9,9 +9,10 @@ export type ElementType =
   | 'line'
   | 'arrow'
   | 'freehand'
-  | 'text';
+  | 'text'
+  | 'image';
 
-export type ToolType = 'select' | 'hand' | ElementType;
+export type ToolType = 'select' | 'hand' | Exclude<ElementType, 'image'>;
 export type StrokeDash = 'solid' | 'dashed' | 'dotted';
 export type AnchorSide = 'top' | 'right' | 'bottom' | 'left';
 export type RouteMode = 'straight' | 'orthogonal' | 'curved';
@@ -131,6 +132,11 @@ export interface FreehandElement extends BaseElement {
   points: Point[];          // 相对于 (x, y) 的局部坐标点列
 }
 
+export interface ImageElement extends BaseElement {
+  type: 'image';
+  src: string;
+}
+
 export interface TextElement extends BaseElement {
   type: 'text';
   text: string;
@@ -154,7 +160,8 @@ export type CanvasElement =
   | ConnectableShapeElement
   | ConnectorElement
   | FreehandElement
-  | TextElement;
+  | TextElement
+  | ImageElement;
 
 export interface ElementGroup {
   id: string;

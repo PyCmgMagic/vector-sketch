@@ -91,30 +91,34 @@ function AlignFields({ selected }: { selected: CanvasElement[] }) {
 
 function AppearanceFields({ selected }: { selected: CanvasElement[] }) {
   const update = useEditorStore(s => s.updateElements);
-  const ids = selected.map(el => el.id);
+  const vectors = selected.filter(el => el.type !== 'image');
+  const targets = (key: keyof ElementStyle) => key === 'opacity' || key === 'shadow' ? selected : vectors;
   function common<K extends keyof ElementStyle>(key: K): ElementStyle[K] | undefined {
-    const first = selected[0].style[key];
-    return selected.every(el => el.style[key] === first) ? first : undefined;
+    const elements = targets(key);
+    const first = elements[0]?.style[key];
+    return elements.every(el => el.style[key] === first) ? first : undefined;
   }
   function apply<K extends keyof ElementStyle>(key: K, value: ElementStyle[K]) {
-    update(ids, el => el.style[key] === value ? el : { ...el, style: { ...el.style, [key]: value } });
+    update(targets(key).map(el => el.id), el => el.style[key] === value ? el : { ...el, style: { ...el.style, [key]: value } });
   }
   const opacity = common('opacity');
   const editable = selected.filter(el => !el.locked);
   const shadowEnabled = (editable.length ? editable : selected).every(el => el.style.shadow === true);
   return <Section title="外观样式">
-    <ColorField label="描边色" value={common('stroke')} onChange={color => apply('stroke', color)} />
-    <div className={row}>
-      <ColorField label="填充色" value={common('fill')} onChange={color => apply('fill', color)} />
-      <button type="button" className={button} title="无填充" aria-label="无填充" aria-pressed={common('fill') === 'none'}
-        onClick={() => apply('fill', 'none')}><CircleSlash size={13} /></button>
-    </div>
-    <Slider label="线宽" min={1} max={16} unit=" px" value={common('strokeWidth')} onChange={v => apply('strokeWidth', v)} />
-    <div role="group" aria-label="线型" className="grid grid-cols-3 gap-1">
-      {([['solid', '实线'], ['dashed', '虚线'], ['dotted', '点线']] as const).map(([dash, name]) =>
-        <button type="button" key={dash} className={button} aria-pressed={common('strokeDash') === dash}
-          onClick={() => apply('strokeDash', dash)}>{name}</button>)}
-    </div>
+    {vectors.length > 0 && <>
+      <ColorField label="描边色" value={common('stroke')} onChange={color => apply('stroke', color)} />
+      <div className={row}>
+        <ColorField label="填充色" value={common('fill')} onChange={color => apply('fill', color)} />
+        <button type="button" className={button} title="无填充" aria-label="无填充" aria-pressed={common('fill') === 'none'}
+          onClick={() => apply('fill', 'none')}><CircleSlash size={13} /></button>
+      </div>
+      <Slider label="线宽" min={1} max={16} unit=" px" value={common('strokeWidth')} onChange={v => apply('strokeWidth', v)} />
+      <div role="group" aria-label="线型" className="grid grid-cols-3 gap-1">
+        {([['solid', '实线'], ['dashed', '虚线'], ['dotted', '点线']] as const).map(([dash, name]) =>
+          <button type="button" key={dash} className={button} aria-pressed={common('strokeDash') === dash}
+            onClick={() => apply('strokeDash', dash)}>{name}</button>)}
+      </div>
+    </>}
     <Slider label="不透明度" min={0} max={100} unit="%" value={opacity === undefined ? undefined : Math.round(opacity * 100)}
       onChange={v => apply('opacity', v / 100)} />
     <Switch label="柔和投影" checked={shadowEnabled} onChange={() => apply('shadow', !shadowEnabled)} />
@@ -123,8 +127,10 @@ function AppearanceFields({ selected }: { selected: CanvasElement[] }) {
 
 function PaletteFields({ selected }: { selected: CanvasElement[] }) {
   const update = useEditorStore(s => s.updateElements);
+  const vectors = selected.filter(el => el.type !== 'image');
+  if (!vectors.length) return null;
   function apply(swatch: ColorPalette['swatches'][number]) {
-    update(selected.map(el => el.id), el => {
+    update(vectors.map(el => el.id), el => {
       const style = { ...el.style, stroke: swatch.stroke, fill: swatch.fill };
       if (isConnectableShape(el) || el.type === 'line' || el.type === 'arrow') {
         return { ...el, style, label: { ...shapeLabel(el), color: swatch.textColor } };

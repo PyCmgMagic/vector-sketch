@@ -3,6 +3,7 @@ import {
   cloneElementsWithOffset, createDefaultDocument, createDefaultStyle, createElement, createId,
 } from '../core/model/factory';
 import { deserializeDocument, serializeDocument } from '../core/io/serializer';
+import { imageSourceError, isImageMimeType, MAX_IMAGE_BYTES } from '../core/model/imageSource';
 import type { ElementGroup, ElementType } from '../core/model/types';
 import { validateDocument } from '../core/model/validator';
 
@@ -269,5 +270,36 @@ describe('V2 模型与 JSON 兼容性', () => {
     const doc = documentWith({ ...createElement(patch.type, position), ...patch });
     expectInvalid(doc);
     expect(deserializeDocument(JSON.stringify(doc)).ok).toBe(false);
+  });
+});
+
+
+describe('embedded image elements', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jA1cAAAAASUVORK5CYII=';
+
+  it('preserves embedded bytes, geometry and layer membership in files and duplicates', () => {
+    const image = createElement('image', { src: png, x: -10, y: 20, width: 160, height: 80, rotation: 35 });
+    const doc = { ...createDefaultDocument(), elements: [image] };
+    expect(deserializeDocument(serializeDocument(doc))).toEqual({ ok: true, data: doc });
+    const [copy] = cloneElementsWithOffset(doc.elements, {}).elements;
+    expect(copy).toMatchObject({ type: 'image', src: png, x: 6, y: 36, width: 160, height: 80, rotation: 35 });
+    expect(copy.id).not.toBe(image.id);
+  });
+
+  it('checks the decoded 5 MiB boundary without recursively matching the base64 string', () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><circle r="1"/></svg>';
+    const bytes = svg.padEnd(MAX_IMAGE_BYTES, ' ');
+    expect(imageSourceError('data:image/svg+xml;base64,' + btoa(bytes))).toBeNull();
+    expect(imageSourceError('data:image/svg+xml;base64,' + btoa(bytes + ' '))).toMatch(/5 MiB/);
+    expect(isImageMimeType('image/svg+xml;charset=utf-8')).toBe(true);
+  });
+
+  it.each(['https://example.org/a.png', 'data:text/plain;base64,YQ==',
+    'data:image/png;base64,not-an-image', 'data:image/png;base64,aGVsbG8='])('rejects a non-image source: %s', src => {
+    expect(() => createElement('image', { src, x: 0, y: 0 })).toThrow();
+    const invalid = { ...createElement('image', { src: png, x: 0, y: 0 }), type: 'image' as const, src };
+    const doc = { ...createDefaultDocument(), elements: [invalid] };
+    expect(deserializeDocument(JSON.stringify(doc)).ok).toBe(false);
+    expect(() => serializeDocument(doc)).toThrow();
   });
 });

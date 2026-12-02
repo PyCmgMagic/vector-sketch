@@ -13,6 +13,7 @@ import { CanvasMiniMap } from './CanvasMiniMap';
 import { CanvasStatusBar } from './CanvasStatusBar';
 import { ConnectorMarkerDefs, ElementRenderer } from './ElementRenderer';
 import { EmptyCanvasWelcome } from './EmptyCanvasWelcome';
+import { insertImageFiles, transferredFiles } from './imageImport';
 import { FloatingActionBar } from './FloatingActionBar';
 import { GuidesOverlay, MarqueeOverlay } from './GuidesOverlay';
 import { InlineTextEditor } from './InlineTextEditor';
@@ -69,14 +70,24 @@ export function CanvasViewport() {
     return () => observer.disconnect();
   }, []);
 
-  function dropStencil(event: DragEvent<HTMLDivElement>) {
-    if (!event.dataTransfer.types.includes(stencilMime) || !svg.current) return;
+  function dropOnCanvas(event: DragEvent<HTMLDivElement>) {
+    if (!svg.current) return;
+    const rect = svg.current.getBoundingClientRect();
+    const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    if (!event.dataTransfer.types.includes(stencilMime)) {
+      const files = transferredFiles(event.dataTransfer);
+      if (files.length) {
+        event.preventDefault();
+        svg.current.focus({ preventScroll: true });
+        void insertImageFiles(files, rect, point);
+      }
+      return;
+    }
     event.preventDefault();
     const stencil = readStencil(event.dataTransfer);
     if (!stencil) return;
-    const rect = svg.current.getBoundingClientRect();
     const store = useEditorStore.getState();
-    const world = screenToWorld({ x: event.clientX - rect.left, y: event.clientY - rect.top }, store.viewport);
+    const world = screenToWorld(point, store.viewport);
     const element = createElement(stencil.type, { ...stencil.preset, x: roundCoord(world.x), y: roundCoord(world.y) });
     svg.current.focus({ preventScroll: true });
     store.setActiveTool('select');
@@ -87,11 +98,11 @@ export function CanvasViewport() {
   return (
     <div ref={container} data-theme={canvas.theme} data-canvas-viewport=""
       onDragOver={event => {
-        if (!event.dataTransfer.types.includes(stencilMime)) return;
+        if (!event.dataTransfer.types.includes(stencilMime) && !event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = 'copy';
       }}
-      onDrop={dropStencil}
+      onDrop={dropOnCanvas}
       className="canvas-no-select relative isolate h-full w-full overflow-hidden select-none bg-(--canvas)">
       <svg ref={svg} tabIndex={0} role="group" aria-label="矢量绘图画布" data-mode={mode}
         className="block h-full w-full touch-none outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--primary)"

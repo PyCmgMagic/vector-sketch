@@ -131,6 +131,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     const { document, selectedIds } = get();
     set({
       history, editingElementId: null,
+      ...(settings && { documentSession: get().documentSession + 1 }),
       selectedIds: validIds(selectedIds, snapshot?.elements ?? document.elements),
       ...(snapshot && { document: { ...document, ...settings, ...snapshot, updatedAt: new Date().toISOString() } }),
     });
@@ -150,6 +151,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
   function openDocument(document: DocumentSchema, history = createHistoryState()) {
     set({
       document, history, selectedIds: [], editingElementId: null,
+      documentSession: get().documentSession + 1,
       viewport: initialViewport(), activeTool: 'select', activeGuides: [], hoveredAnchor: null,
       contextMenu: null, templateModalOpen: false, exportModalOpen: false, shortcutModalOpen: false,
     });
@@ -157,6 +159,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
 
   return {
     document: syncLoadedDocument(restoreDraftForTab(() => createDefaultDocument(defaultName))),
+    documentSession: 0,
     history: createHistoryState(), selectedIds: [], activeTool: 'select', viewport: initialViewport(),
     grayscalePreview: false, setGrayscalePreview: grayscalePreview => set({ grayscalePreview }),
     editingElementId: null, clipboard: null, activeGuides: [], hoveredAnchor: null,

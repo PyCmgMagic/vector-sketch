@@ -112,6 +112,9 @@ export const ElementRenderer = memo(function ElementRenderer({ element, elements
     case 'document':
       body = <path d={documentPath(element)} pointerEvents="all" />;
       break;
+    case 'image':
+      body = <image href={element.src} x={x} y={y} width={width} height={height} preserveAspectRatio="none" pointerEvents="all" />;
+      break;
     case 'text':
       body = <>
         <rect x={x} y={y} width={width} height={height} fill="transparent" stroke="none" />
