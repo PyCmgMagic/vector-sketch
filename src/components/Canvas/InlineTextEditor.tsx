@@ -1,35 +1,52 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { isConnectableShape } from '../../core/connectors/anchors';
-import { getElementCenter, rotatePoint, worldToScreen } from '../../core/geometry/bounds';
+import { computeConnectorSvgPath } from '../../core/connectors/router';
+import { getElementCenter, rotatePoint, roundCoord, worldToScreen } from '../../core/geometry/bounds';
 import { FONT_FAMILY_STACKS } from '../../core/io/exportSvg';
-import type { CanvasElement, TextElement, ViewportState } from '../../core/model/types';
+import { createElement } from '../../core/model/factory';
+import type { CanvasElement, ConnectableShapeElement, TextElement, ViewportState } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
 import { LINE_HEIGHT, textLayout } from './textLayout';
 import type { EditableElement } from './textLayout';
 
 interface EditorProps {
   element: CanvasElement;
+  elements: CanvasElement[];
   viewport: ViewportState;
 }
 
 // Keep the first line fixed when a rotated text box grows to fit its contents.
 function fitTextBox(element: TextElement, text: string, measuredWidth: number): TextElement {
-  const width = Math.max(element.width, measuredWidth);
+  const width = roundCoord(Math.max(element.width, measuredWidth));
   const lines = text.split('\n').length;
-  const height = Math.max(element.height, (1 + (lines - 1) * LINE_HEIGHT) * element.fontSize);
+  const height = roundCoord(Math.max(element.height, (1 + (lines - 1) * LINE_HEIGHT) * element.fontSize));
   const anchor = textLayout(element).anchor;
   const dw = width - element.width;
   const dh = height - element.height;
   const centerShift = rotatePoint({ x: (0.5 - anchor) * dw, y: dh / 2 }, { x: 0, y: 0 }, element.rotation);
-  return { ...element, text, width, height, x: element.x + centerShift.x - dw / 2, y: element.y + centerShift.y - dh / 2 };
+  return { ...element, text, width, height,
+    x: roundCoord(element.x + centerShift.x - dw / 2), y: roundCoord(element.y + centerShift.y - dh / 2),
+  };
 }
 
-function TextInput({ element, viewport }: { element: EditableElement; viewport: ViewportState }) {
-  const { label, align, anchor, weight } = textLayout(element);
+function updatedShapeName(element: ConnectableShapeElement, text: string): string {
+  const defaultName = createElement(element.type, { id: element.id, x: 0, y: 0 }).name;
+  const defaultNumbered = element.name.startsWith(defaultName)
+    && /^\s*\d*$/.test(element.name.slice(defaultName.length));
+  if (defaultNumbered || element.name === element.label?.text) return text.trim() || defaultName;
+  return element.name;
+}
+
+function TextInput({ element, elements, viewport }: EditorProps & { element: EditableElement }) {
+  const connector = element.type === 'line' || element.type === 'arrow';
+  const midpoint = connector ? computeConnectorSvgPath(element, elements).midpoint : undefined;
+  const { label, align, anchor, weight, box, capsule } = textLayout(element, midpoint);
+  const background = useEditorStore(s => s.document.canvas.background);
   const [value, setValue] = useState(label.text);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const measureRef = useRef<HTMLSpanElement>(null);
-  const center = worldToScreen(getElementCenter(element), viewport);
+  const rotation = connector ? 0 : element.rotation;
+  const center = worldToScreen(rotatePoint(getElementCenter(box), getElementCenter(element), rotation), viewport);
   const centered = element.type !== 'text';
 
   useLayoutEffect(() => {
@@ -44,8 +61,10 @@ function TextInput({ element, viewport }: { element: EditableElement; viewport: 
       const measuredWidth = measureRef.current?.offsetWidth ?? element.width;
       store.updateElements([element.id], current => {
         if (current.type === 'text') return fitTextBox(current, text, measuredWidth);
-        if (isConnectableShape(current)) return { ...current, label: { ...textLayout(current).label, text } };
-        return current;
+        if (current.type === 'freehand') return current;
+        const nextLabel = { ...textLayout(current).label, text };
+        const name = isConnectableShape(current) ? updatedShapeName(current, text) : current.name;
+        return { ...current, name, label: nextLabel };
       });
     }
     store.setEditingElementId(null);
@@ -53,8 +72,8 @@ function TextInput({ element, viewport }: { element: EditableElement; viewport: 
 
   return (
     <div style={{
-      position: 'absolute', left: center.x, top: center.y, width: element.width, height: element.height,
-      transform: `translate(-50%, -50%) rotate(${element.rotation}deg) scale(${viewport.zoom})`,
+      position: 'absolute', left: center.x, top: center.y, width: box.width, height: box.height,
+      transform: `translate(-50%, -50%) rotate(${rotation}deg) scale(${viewport.zoom})`,
       pointerEvents: 'none', fontFamily: FONT_FAMILY_STACKS[label.fontFamily], fontWeight: weight,
       fontSize: label.fontSize, lineHeight: LINE_HEIGHT, textAlign: align, color: label.color,
     }}>
@@ -66,12 +85,13 @@ function TextInput({ element, viewport }: { element: EditableElement; viewport: 
         <span aria-hidden="true" ref={measureRef} style={{ display: 'block', whiteSpace: 'pre', visibility: 'hidden' }}>
           {value + '\u200b'}
         </span>
-        <textarea ref={inputRef} data-inline-editor="" aria-label={centered ? '编辑图形标签' : '编辑文本'}
+        <textarea ref={inputRef} data-inline-editor="" aria-label={connector ? '编辑连线标签' : centered ? '编辑图形标签' : '编辑文本'}
           spellCheck={false} wrap="off" rows={1} value={value} onChange={event => setValue(event.target.value)}
           onBlur={event => finish(event.currentTarget.value)}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-            if (event.key === 'Escape' || (event.key === 'Enter' && (event.ctrlKey || event.metaKey))) {
+            const submitEnter = centered ? !event.shiftKey : event.ctrlKey || event.metaKey;
+            if (event.key === 'Escape' || (event.key === 'Enter' && submitEnter)) {
               event.preventDefault();
               event.stopPropagation();
               finish(event.currentTarget.value);
@@ -80,7 +100,7 @@ function TextInput({ element, viewport }: { element: EditableElement; viewport: 
           style={{
             position: 'absolute', inset: 0, width: '100%', height: '100%', boxSizing: 'border-box',
             resize: 'none', overflow: 'hidden', padding: 0, margin: 0, border: 0, borderRadius: 0,
-            outline: `${1 / viewport.zoom}px solid var(--primary)`, background: 'transparent',
+            outline: `${1 / viewport.zoom}px solid var(--primary)`, background: capsule ? background : 'transparent',
             color: 'inherit', font: 'inherit', textAlign: align, pointerEvents: 'auto', userSelect: 'text',
           }}
         />
@@ -89,7 +109,7 @@ function TextInput({ element, viewport }: { element: EditableElement; viewport: 
   );
 }
 
-export function InlineTextEditor({ element, viewport }: EditorProps) {
-  if (!element.visible || element.locked || (element.type !== 'text' && !isConnectableShape(element))) return null;
-  return <TextInput key={element.id} element={element} viewport={viewport} />;
+export function InlineTextEditor({ element, elements, viewport }: EditorProps) {
+  if (!element.visible || element.locked || element.type === 'freehand') return null;
+  return <TextInput key={element.id} element={element} elements={elements} viewport={viewport} />;
 }

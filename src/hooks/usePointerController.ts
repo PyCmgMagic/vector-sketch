@@ -3,7 +3,7 @@ import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, 
 import { findNearestAnchor, isConnectableShape } from '../core/connectors/anchors';
 import {
   boundsIntersect, getElementAABB, getElementCenter, getUnionBounds, normalizeRectBounds,
-  rotatePoint, screenToWorld,
+  rotatePoint, roundCoord, screenToWorld,
 } from '../core/geometry/bounds';
 import { normalizeFreehandPoints } from '../core/geometry/path';
 import { computeResizedElement, computeRotationAngle, scaleFreehandPoints } from '../core/geometry/transform';
@@ -45,6 +45,24 @@ const isConnector = (el: CanvasElement): el is ConnectorElement => el.type === '
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const binding = (p: AnchorPoint | null) => p && { elementId: p.elementId, side: p.side };
 const coordinates = ({ x, y }: Point) => ({ x, y });
+const roundPoint = ({ x, y }: Point): Point => ({ x: roundCoord(x), y: roundCoord(y) });
+
+// Bound endpoints and routed bounds are derived again by the store, so ports
+// on a rotated shape remain exactly attached after the authored geometry snaps.
+function roundConnectorEndpoints(el: ConnectorElement) {
+  return {
+    startPoint: el.startBinding ? el.startPoint : roundPoint(el.startPoint),
+    endPoint: el.endBinding ? el.endPoint : roundPoint(el.endPoint),
+  };
+}
+
+function roundElementGeometry(el: CanvasElement): CanvasElement {
+  const box = {
+    ...roundPoint(el), width: roundCoord(el.width), height: roundCoord(el.height), rotation: roundCoord(el.rotation),
+  };
+  if (isConnector(el)) return { ...el, ...box, ...roundConnectorEndpoints(el) };
+  return { ...el, ...box };
+}
 
 function screenPoint(svg: SVGSVGElement, event: Pick<MouseEvent, 'clientX' | 'clientY'>): Point {
   const rect = svg.getBoundingClientRect();
@@ -107,7 +125,7 @@ function drawElement(
   }
   const gap = distance(points[points.length - 1], world) * state().viewport.zoom;
   if (gap >= 2 || (final && gap > 0)) points.push(world);
-  if (final) return { ...origin, ...normalizeFreehandPoints(points) };
+  if (final) return { ...origin, ...normalizeFreehandPoints(points.map(roundPoint)) };
   // Keep the live path in world space. Normalize and simplify just once, on release.
   return { ...origin, x: 0, y: 0, points: points.slice() };
 }
@@ -224,7 +242,8 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
       if (event.target instanceof Element &&
         event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"]')) return;
       if (event.code === 'Space' && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        if (event.target instanceof Element && event.target.closest('button,a[href]') && !svg?.matches(':hover')) return;
+        if (event.target instanceof Element && event.target.closest('button,a[href],[role="button"]')
+          && (event.target.closest('[data-canvas-viewport]') || !svg?.matches(':hover'))) return;
         space.current = true;
         setSpaceDown(true);
         if (svg?.matches(':hover,:focus')) event.preventDefault();
@@ -302,8 +321,8 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
       return;
     }
     if (tool === 'text') {
-      const editable = target && !target.locked && (target.type === 'text' || isConnectableShape(target));
-      const element = editable ? target : createCanvasElement('text', start, e.currentTarget);
+      const editable = target && !target.locked && target.type !== 'freehand';
+      const element = editable ? target : createCanvasElement('text', roundPoint(start), e.currentTarget);
       if (!editable) store.addElement(element);
       else store.selectElementWithGroup(element.id, { bypassGroup: true });
       store.setActiveTool('select');
@@ -387,14 +406,16 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     const delta = { x: world.x - g.start.x, y: world.y - g.start.y };
     switch (g.mode) {
       case 'drawing': {
-        const next = drawElement(g, world, e, final);
+        const drawn = drawElement(g, world, e, final);
+        const next = final ? roundElementGeometry(drawn) : drawn;
         if (!final) setDraft(next);
         else if (next.type === 'freehand' ? (next.width > 0 || next.height > 0)
           : travel > 3 && next.width > 0 && next.height > 0) store.addElement(next);
         break;
       }
       case 'connecting': {
-        const next = connectElement(g, world, e);
+        const connection = connectElement(g, world, e);
+        const next = final ? { ...connection, ...roundConnectorEndpoints(connection) } : connection;
         if (g.existing) store.updateElements([next.id], () => next, duringGesture);
         else if (!final) setDraft(next);
         else if (travel > 3 && distance(next.startPoint, next.endPoint) > 0) store.addElement(next);
@@ -413,13 +434,18 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
           zoom: store.viewport.zoom, gridSize: canvas.gridSize, gridEnabled: canvas.gridEnabled && snap, snapEnabled: snap,
         });
         store.moveSelection(result.dx - g.applied.x, result.dy - g.applied.y, duringGesture);
+        if (final) store.updateElements(store.selectedIds, roundElementGeometry, duringGesture);
         store.setActiveGuides(result.guides);
         g.applied = { x: result.dx, y: result.dy };
         break;
       }
       case 'resizing': {
         const next = resizeElement(g.origin, g.handle, delta, e.shiftKey);
-        store.updateElements([next.id], () => next, duringGesture);
+        store.updateElements([next.id], () => {
+          if (!final) return next;
+          const rounded = roundElementGeometry(next);
+          return rounded.type === 'freehand' ? { ...rounded, points: rounded.points.map(roundPoint) } : rounded;
+        }, duringGesture);
         break;
       }
       case 'rotating': {
@@ -431,7 +457,7 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
         const next = isConnector(origin)
           ? transformedEndpoints(origin, rotatePoint(origin.startPoint, center, angle), rotatePoint(origin.endPoint, center, angle))
           : { ...origin, rotation: angle };
-        store.updateElements([next.id], () => next, duringGesture);
+        store.updateElements([next.id], () => final ? roundElementGeometry(next) : next, duringGesture);
         setRotationAngle(angle);
         break;
       }
@@ -458,7 +484,7 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     if (!el || el.locked) return;
     e.preventDefault();
     store.selectElementWithGroup(el.id, { bypassGroup: true });
-    if (el.type === 'text' || isConnectableShape(el)) store.setEditingElementId(el.id);
+    if (el.type !== 'freehand') store.setEditingElementId(el.id);
   }
 
   function onContextMenu(e: SvgMouse) {

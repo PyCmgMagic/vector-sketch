@@ -1,23 +1,31 @@
 import { memo, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { DragEvent } from 'react';
+import { roundCoord, screenToWorld } from '../../core/geometry/bounds';
+import { createElement } from '../../core/model/factory';
 import type { CanvasElement } from '../../core/model/types';
 import { usePointerController } from '../../hooks/usePointerController';
 import { useEditorStore } from '../../store/useEditorStore';
+import { readStencil, stencilMime } from '../LayerPanel/stencils';
 import { AnchorsOverlay } from './AnchorsOverlay';
+import { CanvasMiniMap } from './CanvasMiniMap';
 import { CanvasStatusBar } from './CanvasStatusBar';
 import { ConnectorMarkerDefs, ElementRenderer } from './ElementRenderer';
+import { EmptyCanvasWelcome } from './EmptyCanvasWelcome';
+import { FloatingActionBar } from './FloatingActionBar';
 import { GuidesOverlay, MarqueeOverlay } from './GuidesOverlay';
 import { InlineTextEditor } from './InlineTextEditor';
 import { SelectionOverlay } from './SelectionOverlay';
 
-const ElementLayer = memo(function ElementLayer({ elements, zoom, editingId, markerPrefix }: {
+const ElementLayer = memo(function ElementLayer({ elements, zoom, editingId, markerPrefix, background }: {
   elements: CanvasElement[];
   zoom: number;
   editingId: string | null;
   markerPrefix: string;
+  background: string;
 }) {
   return elements.map(element => element.visible && (
     <ElementRenderer key={element.id} element={element} elements={elements} zoom={zoom}
-      editing={element.id === editingId} markerPrefix={markerPrefix} />
+      editing={element.id === editingId} markerPrefix={markerPrefix} background={background} />
   ));
 });
 
@@ -35,6 +43,7 @@ export function CanvasViewport() {
   const activeGuides = useEditorStore(s => s.activeGuides);
   const hoveredAnchor = useEditorStore(s => s.hoveredAnchor);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const [mapPanning, setMapPanning] = useState(false);
   const { zoom, panX, panY } = viewport;
   const editing = editingId && elements.find(el => el.id === editingId && el.visible && !el.locked);
   const showAnchors = tool === 'line' || tool === 'arrow' || mode === 'connecting' || !!hoveredAnchor;
@@ -53,8 +62,29 @@ export function CanvasViewport() {
     return () => observer.disconnect();
   }, []);
 
+  function dropStencil(event: DragEvent<HTMLDivElement>) {
+    if (!event.dataTransfer.types.includes(stencilMime) || !svg.current) return;
+    event.preventDefault();
+    const stencil = readStencil(event.dataTransfer);
+    if (!stencil) return;
+    const rect = svg.current.getBoundingClientRect();
+    const store = useEditorStore.getState();
+    const world = screenToWorld({ x: event.clientX - rect.left, y: event.clientY - rect.top }, store.viewport);
+    const element = createElement(stencil.type, { ...stencil.preset, x: roundCoord(world.x), y: roundCoord(world.y) });
+    svg.current.focus({ preventScroll: true });
+    store.setActiveTool('select');
+    store.setContextMenu(null);
+    store.addElement(element);
+  }
+
   return (
     <div ref={container} data-theme={canvas.theme} data-canvas-viewport=""
+      onDragOver={event => {
+        if (!event.dataTransfer.types.includes(stencilMime)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+      }}
+      onDrop={dropStencil}
       className="canvas-no-select relative isolate h-full w-full overflow-hidden select-none bg-(--canvas)">
       <svg ref={svg} tabIndex={0} role="group" aria-label="矢量绘图画布" data-mode={mode}
         className="block h-full w-full touch-none outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--primary)"
@@ -71,9 +101,9 @@ export function CanvasViewport() {
         </>}
         <ConnectorMarkerDefs elements={elements} draft={draft} prefix={markerPrefix} />
         <g transform={`translate(${panX} ${panY}) scale(${zoom})`}>
-          <ElementLayer elements={elements} zoom={zoom} editingId={editingId} markerPrefix={markerPrefix} />
+          <ElementLayer elements={elements} zoom={zoom} editingId={editingId} markerPrefix={markerPrefix} background={canvas.background} />
           {draft && <g pointerEvents="none" opacity={0.8}>
-            <ElementRenderer element={draft} elements={elements} zoom={zoom} markerPrefix={markerPrefix} />
+            <ElementRenderer element={draft} elements={elements} zoom={zoom} markerPrefix={markerPrefix} background={canvas.background} />
           </g>}
           <GuidesOverlay guides={activeGuides} zoom={zoom} />
           {tool === 'select' && !editing && (
@@ -83,8 +113,15 @@ export function CanvasViewport() {
           {marquee && <MarqueeOverlay bounds={marquee} zoom={zoom} />}
         </g>
       </svg>
-      {editing && <InlineTextEditor key={editing.id} element={editing} viewport={viewport} />}
-      <CanvasStatusBar size={size} viewport={viewport} selectedCount={selectedIds.length} worldPoint={worldPoint} />
+      {elements.length === 0 && <EmptyCanvasWelcome size={size} />}
+      {mode === 'idle' && !mapPanning && (
+        <FloatingActionBar elements={elements} selectedIds={selectedIds} size={size} viewport={viewport} />
+      )}
+      {editing && <InlineTextEditor key={editing.id} element={editing} elements={elements} viewport={viewport} />}
+      <CanvasStatusBar size={size} viewport={viewport} selectedCount={selectedIds.length} worldPoint={worldPoint}
+        selectedElement={selectedIds.length === 1 ? elements.find(el => el.id === selectedIds[0]) : undefined}>
+        <CanvasMiniMap size={size} elements={elements} viewport={viewport} onPanningChange={setMapPanning} />
+      </CanvasStatusBar>
     </div>
   );
 }

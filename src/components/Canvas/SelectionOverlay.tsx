@@ -1,12 +1,54 @@
 import { memo } from 'react';
+import { isConnectableShape } from '../../core/connectors/anchors';
 import { computeConnectorPathPoints } from '../../core/connectors/router';
-import { getElementAABB, getElementCenter, getUnionBounds } from '../../core/geometry/bounds';
-import type { CanvasElement, Point, ResizeHandle } from '../../core/model/types';
+import { getElementAABB, getElementCenter, getUnionBounds, rotatePoint } from '../../core/geometry/bounds';
+import type { AnchorSide, Bounds, CanvasElement, Point, ResizeHandle } from '../../core/model/types';
+import { useEditorStore } from '../../store/useEditorStore';
 
 const primary = 'var(--primary, #2563EB)';
 const surface = 'var(--surface, white)';
 const handles: readonly ResizeHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const resizeCursors = ['nwse-resize', 'ns-resize', 'nesw-resize', 'ew-resize'];
+const sideNames = { top: '上', right: '右', bottom: '下', left: '左' };
+
+function extensionPoints(bounds: Bounds, zoom: number): { side: AnchorSide; point: Point }[] {
+  const { x, y, width, height } = bounds;
+  const center = getElementCenter(bounds);
+  const gap = 18 / zoom;
+  return [
+    { side: 'top', point: { x: center.x, y: y - gap } },
+    { side: 'right', point: { x: x + width + gap, y: center.y } },
+    { side: 'bottom', point: { x: center.x, y: y + height + gap } },
+    { side: 'left', point: { x: x - gap, y: center.y } },
+  ];
+}
+
+function ExtendButton({ elementId, point, side, zoom }: {
+  elementId: string; point: Point; side: AnchorSide; zoom: number;
+}) {
+  const label = `向${sideNames[side]}延伸节点`;
+  const extend = () => useEditorStore.getState().extendFromAnchor(elementId, side);
+  return (
+    <g data-extend-side={side} role="button" tabIndex={0} aria-label={label} pointerEvents="all"
+      transform={`translate(${point.x} ${point.y}) scale(${1 / zoom})`}
+      className="group cursor-pointer outline-none"
+      onPointerDown={event => { if (event.button === 0) event.stopPropagation(); }}
+      onClick={event => { event.stopPropagation(); extend(); }}
+      onDoubleClick={event => event.stopPropagation()}
+      onKeyDown={event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) extend();
+      }}>
+      <title>{label}</title>
+      <circle r={10} fill="transparent" />
+      <circle r={7.5} strokeWidth={1.25} className="fill-(--surface) stroke-(--primary) group-hover:fill-(--primary) group-focus-visible:fill-(--primary)" />
+      <path d="M -3 0 H 3 M 0 -3 V 3" fill="none" strokeWidth={1.5} strokeLinecap="round"
+        className="stroke-(--primary) group-hover:stroke-(--surface) group-focus-visible:stroke-(--surface)" />
+    </g>
+  );
+}
 
 interface HandleProps {
   kind: ResizeHandle | 'rotate' | 'start' | 'end';
@@ -59,7 +101,15 @@ export const SelectionOverlay = memo(function SelectionOverlay({
   const { x, y, width, height } = bounds;
   const center = getElementCenter(bounds);
   const rotation = connector ? 0 : element.rotation;
+  const extensions = !element.locked && isConnectableShape(element)
+    ? extensionPoints(getElementAABB(element), zoom) : [];
   const rotationHandle = { x: center.x, y: y - 26 / zoom };
+  // Keep the rotation grip clear of the four extension targets, also after rotation.
+  for (let attempt = 0; attempt < extensions.length * 2; attempt++) {
+    const grip = rotatePoint(rotationHandle, center, rotation);
+    if (extensions.every(({ point }) => Math.hypot(point.x - grip.x, point.y - grip.y) >= 20 / zoom)) break;
+    rotationHandle.y -= 20 / zoom;
+  }
   const cursorOffset = Math.round(rotation / 45);
   const path = connector ? computeConnectorPathPoints(connector, elements) : [];
 
@@ -91,6 +141,8 @@ export const SelectionOverlay = memo(function SelectionOverlay({
           </g>
         )}
       </g>
+      {extensions.map(({ point, side }) => <ExtendButton key={side} elementId={element.id}
+        point={point} side={side} zoom={zoom} />)}
       {connector && !element.locked && <>
         <Handle kind="start" elementId={element.id} point={path[0] ?? connector.startPoint}
           zoom={zoom} cursor="crosshair" round endpoint />
