@@ -1,0 +1,405 @@
+# VectorDraft 冻结接口与数据契约（CONTRACTS）
+
+> **权威性说明**：本文档是所有并发开发会话必须严格遵守的**接口宪法**。  
+> 在 Wave 0 落地 `src/core/model/types.ts` 与 `src/store/editorStoreTypes.ts` 后，**任何并发会话不得擅自修改、重命名或删除本文档中已冻结的类型字段与导出函数签名**。若确需变更契约，必须停止并发并由架构师统一升级本文档后再同步。
+
+---
+
+## 一、 核心数据模型契约（`src/core/model/types.ts`）
+
+```ts
+export type ElementType =
+  | 'rect'
+  | 'ellipse'
+  | 'diamond'
+  | 'line'
+  | 'arrow'
+  | 'freehand'
+  | 'text';
+
+export type ToolType = 'select' | 'hand' | ElementType;
+export type StrokeDash = 'solid' | 'dashed' | 'dotted';
+export type AnchorSide = 'top' | 'right' | 'bottom' | 'left';
+export type RouteMode = 'straight' | 'orthogonal';
+export type ArrowHead = 'none' | 'arrow' | 'dot';
+export type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+export type AlignDirection = 'left' | 'center-h' | 'right' | 'top' | 'center-v' | 'bottom';
+export type DistributeAxis = 'horizontal' | 'vertical';
+export type ZOrderAction = 'front' | 'forward' | 'backward' | 'back';
+export type FontFamilyKey = 'sans' | 'serif' | 'mono';
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface Bounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ViewportState {
+  panX: number;
+  panY: number;
+  zoom: number; // 范围 [0.1, 5.0]
+}
+
+export interface ElementStyle {
+  stroke: string;
+  fill: string;             // 'none' 表示无填充
+  strokeWidth: number;      // 1 ~ 16
+  strokeDash: StrokeDash;
+  opacity: number;          // 0 ~ 1
+}
+
+export interface BaseElement {
+  id: string;
+  type: ElementType;
+  name: string;
+  groupId: string | null;
+  x: number;                // 世界坐标外接盒左上角 X
+  y: number;                // 世界坐标外接盒左上角 Y
+  width: number;
+  height: number;
+  rotation: number;         // 顺时针旋转角度（度），绕外接盒中心旋转
+  visible: boolean;
+  locked: boolean;
+  style: ElementStyle;
+}
+
+export interface ShapeLabel {
+  text: string;
+  fontFamily: FontFamilyKey;
+  fontSize: number;
+  color: string;
+}
+
+export interface RectElement extends BaseElement {
+  type: 'rect';
+  cornerRadius: number;
+  label?: ShapeLabel;
+}
+
+export interface EllipseElement extends BaseElement {
+  type: 'ellipse';
+  label?: ShapeLabel;
+}
+
+export interface DiamondElement extends BaseElement {
+  type: 'diamond';
+  label?: ShapeLabel;
+}
+
+export interface AnchorBinding {
+  elementId: string;
+  side: AnchorSide;
+}
+
+export interface ConnectorElement extends BaseElement {
+  type: 'line' | 'arrow';
+  startPoint: Point;
+  endPoint: Point;
+  startBinding: AnchorBinding | null;
+  endBinding: AnchorBinding | null;
+  startHead: ArrowHead;
+  endHead: ArrowHead;
+  routeMode: RouteMode;
+}
+
+export interface FreehandElement extends BaseElement {
+  type: 'freehand';
+  points: Point[];          // 相对于 (x, y) 的局部坐标点列
+}
+
+export interface TextElement extends BaseElement {
+  type: 'text';
+  text: string;
+  fontFamily: FontFamilyKey;
+  fontSize: number;
+  fontWeight: 'normal' | 'bold';
+  textAlign: 'left' | 'center' | 'right';
+  color: string;
+}
+
+export type CanvasElement =
+  | RectElement
+  | EllipseElement
+  | DiamondElement
+  | ConnectorElement
+  | FreehandElement
+  | TextElement;
+
+export type ConnectableShapeElement = RectElement | EllipseElement | DiamondElement;
+
+export interface ElementGroup {
+  id: string;
+  name: string;
+  collapsed: boolean;
+}
+
+export interface CanvasSettings {
+  background: string;
+  theme: 'light' | 'dark';
+  gridEnabled: boolean;
+  gridSize: number;         // 默认 20
+  snapEnabled: boolean;
+}
+
+export interface DocumentSchema {
+  schemaVersion: 1;
+  name: string;
+  updatedAt: string;
+  canvas: CanvasSettings;
+  elements: CanvasElement[]; // 数组顺序即 Z-index（索引越大越靠上）
+  groups: Record<string, ElementGroup>;
+}
+
+export interface DocumentSnapshot {
+  elements: CanvasElement[];
+  groups: Record<string, ElementGroup>;
+}
+
+export interface HistoryState {
+  past: DocumentSnapshot[];
+  future: DocumentSnapshot[];
+  pendingSnapshot: DocumentSnapshot | null;
+  maxDepth: number;
+}
+
+export interface SnapGuide {
+  orientation: 'vertical' | 'horizontal';
+  position: number;
+  start: number;
+  end: number;
+}
+
+export interface SnapResult {
+  dx: number;
+  dy: number;
+  guides: SnapGuide[];
+}
+
+export interface AnchorPoint {
+  elementId: string;
+  side: AnchorSide;
+  x: number;
+  y: number;
+}
+
+export interface ExportOptions {
+  format: 'svg' | 'png';
+  scope: 'all' | 'selection';
+  background: 'transparent' | 'white' | 'canvas';
+  scale: 1 | 2 | 3;
+  padding: number;
+}
+
+export interface ContextMenuState {
+  screenX: number;
+  screenY: number;
+  worldPoint: Point;
+  targetElementId: string | null;
+}
+
+export interface ToastMessage {
+  id: string;
+  type: 'info' | 'success' | 'error';
+  message: string;
+}
+
+export interface ColorPalette {
+  id: string;
+  name: string;
+  description: string;
+  swatches: Array<{
+    name: string;
+    stroke: string;
+    fill: string;
+    textColor: string;
+  }>;
+}
+
+export interface DiagramTemplate {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  document: DocumentSchema;
+}
+```
+
+---
+
+## 二、 核心纯引擎函数签名契约（`src/core/*`）
+
+### 2.1 Model 与校验（`src/core/model/`）
+- `factory.ts`
+  - `createId(prefix?: string): string`
+  - `createDefaultStyle(overrides?: Partial<ElementStyle>): ElementStyle`
+  - `createDefaultDocument(name?: string): DocumentSchema`
+  - `createElement(type: ElementType, partial: Partial<CanvasElement> & { x: number; y: number }): CanvasElement`
+  - `cloneElementsWithOffset(elements: CanvasElement[], groups: Record<string, ElementGroup>, offset?: Point): { elements: CanvasElement[]; groups: Record<string, ElementGroup> }`（自动重映射 ID、组 ID 与内部锚点绑定）
+- `validator.ts`
+  - `export type ValidationResult<T> = { ok: true; data: T } | { ok: false; error: string };`
+  - `validateDocument(raw: unknown): ValidationResult<DocumentSchema>`
+
+### 2.2 Geometry 引擎（`src/core/geometry/`）
+- `bounds.ts`
+  - `screenToWorld(point: Point, viewport: ViewportState): Point`
+  - `worldToScreen(point: Point, viewport: ViewportState): Point`
+  - `rotatePoint(point: Point, center: Point, angleDeg: number): Point`
+  - `getElementCenter(el: Bounds): Point`
+  - `getElementAABB(el: CanvasElement): Bounds`（考虑旋转后的轴对齐外接盒，用于吸附、框选、导出裁剪）
+  - `getUnionBounds(elements: CanvasElement[]): Bounds | null`
+  - `boundsIntersect(a: Bounds, b: Bounds): boolean`
+  - `normalizeRectBounds(start: Point, end: Point, options?: { keepSquare?: boolean; fromCenter?: boolean }): Bounds`
+- `transform.ts`
+  - `computeResizedElement(origin: Bounds & { rotation: number }, handle: ResizeHandle, worldDelta: Point, options?: { keepAspect?: boolean; minSize?: number }): Bounds`
+  - `computeRotationAngle(center: Point, pointerWorld: Point, options?: { snapDeg?: number }): number`
+  - `scaleFreehandPoints(points: Point[], oldWidth: number, oldHeight: number, newWidth: number, newHeight: number): Point[]`
+- `path.ts`
+  - `simplifyPointsRDP(points: Point[], epsilon?: number): Point[]`
+  - `pointsToSmoothSvgPath(points: Point[]): string`
+  - `normalizeFreehandPoints(worldPoints: Point[]): { x: number; y: number; width: number; height: number; points: Point[] }`
+
+### 2.3 Snap 与对齐分布引擎（`src/core/snap/`）
+- `snapEngine.ts`
+  - `snapToGrid(value: number, gridSize: number): number`
+  - `computeDragSnap(movingBounds: Bounds, rawDelta: Point, otherElements: CanvasElement[], options: { gridEnabled: boolean; gridSize: number; snapEnabled: boolean; zoom: number }): SnapResult`
+- `alignDistribute.ts`
+  - `alignElements(elements: CanvasElement[], selectedIds: string[], direction: AlignDirection): CanvasElement[]`
+  - `distributeElements(elements: CanvasElement[], selectedIds: string[], axis: DistributeAxis): CanvasElement[]`
+
+### 2.4 Connectors 锚点与折线路由引擎（`src/core/connectors/`）
+- `anchors.ts`
+  - `isConnectableShape(el: CanvasElement): el is ConnectableShapeElement`
+  - `getShapeAnchors(shape: ConnectableShapeElement): AnchorPoint[]`
+  - `getAnchorWorldPoint(shape: ConnectableShapeElement, side: AnchorSide): Point`
+  - `findNearestAnchor(point: Point, elements: CanvasElement[], threshold: number, excludeIds?: string[]): AnchorPoint | null`
+- `router.ts`
+  - `computeConnectorPathPoints(connector: ConnectorElement, elements: CanvasElement[]): Point[]`（直线返回 2 点，正交折线返回 4～6 个正交折点）
+  - `pointsToPolylineSvgPath(points: Point[]): string`
+  - `computeConnectorBounds(points: Point[]): Bounds`
+  - `syncBoundConnectors(elements: CanvasElement[], changedIds?: Set<string>): CanvasElement[]`（同步已绑定节点坐标变化，并自动解绑已不存在的目标节点）
+
+### 2.5 History 历史与事务引擎（`src/core/history/historyStack.ts`）
+- `cloneSnapshot(snapshot: DocumentSnapshot): DocumentSnapshot`
+- `createHistoryState(maxDepth?: number): HistoryState`
+- `pushHistory(history: HistoryState, previous: DocumentSnapshot): HistoryState`
+- `beginHistoryTransaction(history: HistoryState, snapshot: DocumentSnapshot): HistoryState`
+- `commitHistoryTransaction(history: HistoryState, current: DocumentSnapshot): HistoryState`
+- `cancelHistoryTransaction(history: HistoryState): { history: HistoryState; restoreSnapshot: DocumentSnapshot | null }`
+- `undoHistory(history: HistoryState, current: DocumentSnapshot): { history: HistoryState; snapshot: DocumentSnapshot | null }`
+- `redoHistory(history: HistoryState, current: DocumentSnapshot): { history: HistoryState; snapshot: DocumentSnapshot | null }`
+
+### 2.6 IO 持久化与导出引擎（`src/core/io/`）
+- `serializer.ts`
+  - `serializeDocument(doc: DocumentSchema): string`
+  - `deserializeDocument(jsonText: string): ValidationResult<DocumentSchema>`
+  - `saveDraftToStorage(doc: DocumentSchema): void`
+  - `loadDraftFromStorage(): DocumentSchema | null`
+  - `clearDraftFromStorage(): void`
+  - `triggerFileDownload(blobOrText: Blob | string, filename: string, mimeType?: string): void`
+- `exportSvg.ts`
+  - `FONT_FAMILY_STACKS: Record<FontFamilyKey, string>`
+  - `generateCleanSvg(doc: DocumentSchema, selectedIds: string[], options: Omit<ExportOptions, 'format' | 'scale'>): string`
+- `exportPng.ts`
+  - `svgStringToPngBlob(svgString: string, scale: 1 | 2 | 3): Promise<Blob>`
+  - `exportDocumentToPng(doc: DocumentSchema, selectedIds: string[], options: ExportOptions): Promise<Blob>`
+  - `copySvgToClipboard(svgString: string): Promise<void>`
+  - `copyPngToClipboard(pngBlob: Blob): Promise<void>`
+
+---
+
+## 三、 Zustand Store 契约（`src/store/editorStoreTypes.ts`）
+
+```ts
+export interface EditorStoreState {
+  // 文档与历史
+  document: DocumentSchema;
+  history: HistoryState;
+
+  // 选区、剪贴板与交互态
+  selectedIds: string[];
+  activeTool: ToolType;
+  viewport: ViewportState;
+  editingElementId: string | null;
+  clipboard: {
+    elements: CanvasElement[];
+    groups: Record<string, ElementGroup>;
+  } | null;
+
+  // 瞬时视觉叠加态
+  activeGuides: SnapGuide[];
+  hoveredAnchor: AnchorPoint | null;
+  contextMenu: ContextMenuState | null;
+  toasts: ToastMessage[];
+
+  // 弹窗与面板折叠态
+  leftPanelOpen: boolean;
+  rightPanelOpen: boolean;
+  exportModalOpen: boolean;
+  templateModalOpen: boolean;
+  shortcutModalOpen: boolean;
+
+  // 文档级 Actions
+  newDocument: () => void;
+  loadDocument: (doc: DocumentSchema, options?: { silent?: boolean }) => void;
+  renameDocument: (name: string) => void;
+  updateCanvasSettings: (patch: Partial<CanvasSettings>) => void;
+
+  // 元素 CRUD Actions
+  addElement: (el: CanvasElement, options?: { select?: boolean; recordHistory?: boolean }) => void;
+  updateElements: (
+    ids: string[],
+    updater: (el: CanvasElement) => CanvasElement,
+    options?: { recordHistory?: boolean }
+  ) => void;
+  deleteElements: (ids?: string[]) => void;
+  copySelection: () => void;
+  pasteClipboard: () => void;
+  duplicateSelection: () => void;
+
+  // 变换、层级与成组 Actions
+  moveSelection: (dx: number, dy: number, options?: { recordHistory?: boolean }) => void;
+  alignSelection: (direction: AlignDirection) => void;
+  distributeSelection: (axis: DistributeAxis) => void;
+  reorderElement: (id: string, action: ZOrderAction) => void;
+  moveElementToIndex: (id: string, targetIndex: number) => void;
+  toggleElementVisible: (id: string) => void;
+  toggleElementLocked: (id: string) => void;
+  renameElement: (id: string, name: string) => void;
+  groupSelection: () => void;
+  ungroupSelection: () => void;
+  toggleGroupCollapsed: (groupId: string) => void;
+
+  // 历史事务 Actions
+  beginTransaction: () => void;
+  commitTransaction: () => void;
+  cancelTransaction: () => void;
+  undo: () => void;
+  redo: () => void;
+
+  // 选区、工具与视口 Actions
+  setActiveTool: (tool: ToolType) => void;
+  setSelectedIds: (ids: string[]) => void;
+  selectElementWithGroup: (id: string, options?: { additive?: boolean; bypassGroup?: boolean }) => void;
+  selectAll: () => void;
+  clearSelection: () => void;
+  setViewport: (patch: Partial<ViewportState>) => void;
+  zoomByFactor: (factor: number, focalScreenPoint?: Point) => void;
+  zoomToFit: (viewportWidth: number, viewportHeight: number) => void;
+  setEditingElementId: (id: string | null) => void;
+
+  // 瞬时 UI Actions
+  setActiveGuides: (guides: SnapGuide[]) => void;
+  setHoveredAnchor: (anchor: AnchorPoint | null) => void;
+  setContextMenu: (menu: ContextMenuState | null) => void;
+  pushToast: (type: ToastMessage['type'], message: string) => void;
+  dismissToast: (id: string) => void;
+  setPanelOpen: (side: 'left' | 'right', open: boolean) => void;
+  setModalOpen: (modal: 'export' | 'template' | 'shortcut', open: boolean) => void;
+}
+```
