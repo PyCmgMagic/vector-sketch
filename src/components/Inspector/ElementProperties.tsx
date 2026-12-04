@@ -4,7 +4,7 @@ import { getElementCenter, rotatePoint } from '../../core/geometry/bounds';
 import { resizeImageDimension } from '../../core/geometry/imageAspect';
 import { scaleFreehandPoints } from '../../core/geometry/transform';
 import { transformLabelOffset } from '../../core/geometry/labelOffset';
-import { DEFAULT_CONNECTOR_LABEL_WIDTH, fitShapeToText, labelPadding } from '../../core/text/layout';
+import { DEFAULT_CONNECTOR_LABEL_WIDTH, fitShapeToText, labelPadding, sizeShapeToLabel } from '../../core/text/layout';
 import type {
   ArrowHead, Bounds, CanvasElement, ConnectableShapeElement, ConnectorElement, FontFamilyKey, Point, RouteMode, ShapeLabel,
 } from '../../core/model/types';
@@ -127,7 +127,12 @@ function LabelFields({ element }: { element: LabeledElement }) {
     {element.type !== 'frame' && <Disclosure compact title={connector ? '标签位置与宽度' : '文字布局'}>
       {connector ? <NumberField label="标签最大宽度" value={label.maxWidth ?? DEFAULT_CONNECTOR_LABEL_WIDTH} min={1}
         onCommit={maxWidth => updateLabel({ maxWidth })} />
-        : <NumberField label="内边距" value={labelPadding(label)} min={0} onCommit={padding => updateLabel({ padding })} />}
+        : <>
+          <NumberField label="内边距" value={labelPadding(label)} min={0} onCommit={padding => updateLabel({ padding })} />
+          <button type="button" className={button + ' w-full'} disabled={!label.text.trim()}
+            title="按当前文字、字号和内边距重新计算宽高，保持图形中心"
+            onClick={() => update([element.id], el => isConnectableShape(el) ? sizeShapeToLabel(el) : el)}>按文字适配尺寸</button>
+        </>}
       {(element.type === 'line' || element.type === 'arrow') && <ConnectorLabelPosition element={element} />}
     </Disclosure>}
   </Section>;
