@@ -106,6 +106,10 @@ export function shapeTextBounds(element: ConnectableShapeElement, padding = labe
     width: Math.max(0, width - 2 * padding), height: Math.max(0, height - 2 * padding) };
 }
 
+function centralStripFactor(type: 'ellipse' | 'diamond', heightRatio: number) {
+  return type === 'ellipse' ? Math.sqrt(1 - heightRatio * heightRatio) : 1 - heightRatio;
+}
+
 // A short label can use a wider central strip than the maximum-area inscribed
 // rectangle. Recompute that strip as wrapping adds lines; never cross the outline.
 function curvedLabelLayout(element: ConnectableShapeElement, label: ShapeLabel) {
@@ -116,7 +120,7 @@ function curvedLabelLayout(element: ConnectableShapeElement, label: ShapeLabel) 
     const textHeight = label.fontSize + (count - 1) * LINE_HEIGHT * label.fontSize;
     const ratio = (textHeight + 2 * padding) / element.height;
     if (ratio >= 1) return;
-    const factor = element.type === 'ellipse' ? Math.sqrt(1 - ratio * ratio) : 1 - ratio;
+    const factor = centralStripFactor(element.type, ratio);
     const width = Math.max(0, element.width * factor - 2 * padding);
     const lines = wrapText(label.text, label, width);
     if (lines.length <= count) return { lines, box: {
@@ -189,4 +193,24 @@ export function fitShapeToText<T extends ConnectableShapeElement>(element: T): T
   height = Math.ceil(height);
   if (width === element.width && height === element.height) return element;
   return { ...element, width, height, x: element.x + (element.width - width) / 2, y: element.y + (element.height - height) / 2 };
+}
+
+// Choose a compact starting box. A rectangular node normally fits up to 16 CJK
+// characters per line. Wider labels wrap, and the regular fitter supplies the height.
+export function sizeShapeToLabel<T extends ConnectableShapeElement>(element: T): T {
+  const label = getElementLabel(element);
+  if (element.type === 'frame' || !label.text.trim()) return element;
+  const padding = labelPadding(label);
+  const curved = element.type === 'diamond' || element.type === 'ellipse';
+  const singleLineHeight = label.fontSize + 2 * padding;
+  const height = Math.max(curved ? 96 : 72, singleLineHeight * (curved ? 2 : 1));
+  const widthFactor = element.type === 'diamond' || element.type === 'ellipse'
+    ? centralStripFactor(element.type, singleLineHeight / height)
+    : shapeTextBounds({ ...element, width: 1 }, 0).width;
+  const longestLine = wrapText(label.text, label).reduce((max, line) => Math.max(max, measureTextWidth(line, label)), 0);
+  const width = Math.ceil(Math.max(144, Math.min((longestLine + 2 * padding) / widthFactor, 16 * label.fontSize + 2 * padding)));
+  const fitted = fitShapeToText({ ...element, width, height });
+  if (fitted.width === element.width && fitted.height === element.height) return element;
+  return { ...element, width: fitted.width, height: fitted.height,
+    x: element.x + (element.width - fitted.width) / 2, y: element.y + (element.height - fitted.height) / 2 };
 }

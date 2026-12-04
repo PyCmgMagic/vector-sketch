@@ -9,6 +9,7 @@ import { getUnionBounds } from '../core/geometry/bounds';
 import type { ConnectorElement } from '../core/model/types';
 import { isConnectableShape } from '../core/connectors/anchors';
 import { layoutFlowchart } from '../core/mermaid/layout';
+import { layoutElementText } from '../core/text/layout';
 import { parseFlowchart } from '../core/mermaid/parse';
 
 describe('Mermaid 流程图子集', () => {
@@ -58,6 +59,21 @@ describe('Mermaid 流程图子集', () => {
 });
 
 describe('绘图元素布局', () => {
+  it.each(['TD', 'LR'])('在 %s 布局中给长中文判断折行，并为实际高度留出通道', direction => {
+    const question = '借用资料与操作培训记录是否齐全？';
+    const description = '复核设备归还状态并填写检查情况之后由实验室管理员确认并归档。';
+    const graph = parseFlowchart(`flowchart ${direction}\nA{${question}} --> B[${description}]`);
+    const nodes = layoutFlowchart(graph, { x: 0, y: 0 }).filter(isConnectableShape);
+    for (const node of nodes) {
+      const layout = layoutElementText(node);
+      expect(layout.lines.length).toBeGreaterThan(1);
+      expect(layout.lines.join('')).toBe(node.label?.text);
+      expect(layout.overflow).toBe(false);
+      expect(node.width).toBeLessThanOrEqual(280);
+    }
+    const [a, b] = nodes;
+    expect(direction === 'TD' ? b.y - (a.y + a.height) : b.x - (a.x + a.width)).toBe(96);
+  });
   it.each(['TD', 'LR'])('按 %s 布置分支、汇合、回边和孤立节点', direction => {
     const elements = layoutFlowchart(parseFlowchart(`flowchart ${direction}
       A[入口] --> B{检查} -->|通过| D[(数据)]
