@@ -39,7 +39,8 @@ export function parseFlowchart(source: string): Flowchart {
       const text = rest.slice(0, stop).trim();
       rest = rest.slice(stop + (quoted ? 1 : close.length)).trimStart();
       if (quoted && !take(close)) return fail(`标签后需要 ${close}`);
-      return text;
+      // Mermaid labels allow explicit line breaks. Keep other markup as plain text.
+      return text.replace(/<br\s*\/?\s*>/gi, '\n');
     }
     function node(): string {
       const id = /^[\p{L}\p{N}_]+(?:-[\p{L}\p{N}_]+)*/u.exec(rest)?.[0];
