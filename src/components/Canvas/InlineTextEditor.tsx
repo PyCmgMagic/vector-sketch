@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { isConnectableShape } from '../../core/connectors/anchors';
 import { computeConnectorSvgPath } from '../../core/connectors/router';
 import { getElementCenter, rotatePoint, roundCoord, worldToScreen } from '../../core/geometry/bounds';
-import { FONT_FAMILY_STACKS } from '../../core/io/exportSvg';
+import { FONT_FAMILY_STACKS } from '../../core/text/fonts';
 import { createElement } from '../../core/model/factory';
 import type { CanvasElement, ConnectableShapeElement, TextElement, ViewportState } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';

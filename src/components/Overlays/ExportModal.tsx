@@ -1,3 +1,4 @@
+import { getInitialExportScope } from '../../store/exportModalScope';
 import { filterFilename, filenameForDownload } from '../../core/io/filename';
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { Clipboard, Download, LoaderCircle } from 'lucide-react';
@@ -10,23 +11,6 @@ import { triggerFileDownload } from '../../core/io/serializer';
 import type { ExportOptions } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
 import { OverlayDialog } from './ShortcutModal';
-
-let initialScope: ExportOptions['scope'] = 'all';
-
-// The store exposes one open flag for both entry points. Keep the menu's
-// requested scope for this opening, including a React StrictMode remount.
-export function openSelectionExport() {
-  const store = useEditorStore.getState();
-  if (store.exportModalOpen) return;
-  initialScope = 'selection';
-  const unsubscribe = useEditorStore.subscribe(state => {
-    if (!state.exportModalOpen) {
-      initialScope = 'all';
-      unsubscribe();
-    }
-  });
-  store.setModalOpen('export', true);
-}
 
 type Option<T> = { value: T; label: string; disabled?: boolean };
 
@@ -86,7 +70,7 @@ function ExportForm() {
   const [format, setFormat] = useState<ExportOptions['format']>(savedSettings.format);
   const [filenameInput, setFilenameInput] = useState(() => filenameForDownload(doc.name));
   const filename = filenameForDownload(filenameInput);
-  const [scope, setScope] = useState<ExportOptions['scope']>(initialScope);
+  const [scope, setScope] = useState<ExportOptions['scope']>(getInitialExportScope);
   const [background, setBackground] = useState<ExportOptions['background']>(savedSettings.background);
   const [scale, setScale] = useState<ExportOptions['scale']>(savedSettings.scale);
   const [grayscale, setGrayscale] = useState(() => useEditorStore.getState().grayscalePreview);

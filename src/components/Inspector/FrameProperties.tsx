@@ -2,7 +2,7 @@ import { Download, MousePointer2, PackagePlus, Ungroup } from 'lucide-react';
 import { elementInsideFrame, getFrameContentIds } from '../../core/frames/membership';
 import type { CanvasElement } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
-import { openSelectionExport } from '../Overlays/ExportModal';
+import { openSelectionExport } from '../../store/exportModalScope';
 import { button, Disclosure, SelectField } from './Fields';
 
 export function FrameProperties({ selected }: { selected: CanvasElement[] }) {

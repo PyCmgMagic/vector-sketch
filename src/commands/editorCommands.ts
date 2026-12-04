@@ -1,6 +1,6 @@
 import { reorderSelection } from '../components/LayerPanel/layerOrder';
 import { fitCanvas } from '../components/Canvas/fitCanvas';
-import { openSelectionExport } from '../components/Overlays/ExportModal';
+import { openSelectionExport } from '../store/exportModalScope';
 import { isConnectableShape } from '../core/connectors/anchors';
 import { expandFrameSelection } from '../core/frames/membership';
 import type { ZOrderAction } from '../core/model/types';

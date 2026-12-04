@@ -550,6 +550,7 @@ async function verifyTouchWorkspace(browser, url) {
     for (let i = 0; i < 6; i++) {
       await action('模板库');
       const library = page.getByRole('dialog', { name: '模板库' });
+      await library.waitFor();
       const cards = library.locator('article');
       assert.equal(await cards.count(), 6);
       const card = cards.nth(i);

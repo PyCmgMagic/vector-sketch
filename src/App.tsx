@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { CanvasViewport } from './components/Canvas/CanvasViewport';
 import { fitCanvas } from './components/Canvas/fitCanvas';
 import { insertImageFiles } from './components/Canvas/imageImport';
@@ -6,10 +6,7 @@ import { CommandPalette } from './components/Commands/CommandPalette';
 import { InspectorPanel } from './components/Inspector/InspectorPanel';
 import { LayerPanel } from './components/LayerPanel/LayerPanel';
 import { ContextMenu } from './components/Overlays/ContextMenu';
-import { MermaidModal } from './components/Overlays/MermaidModal';
-import { ExportModal } from './components/Overlays/ExportModal';
 import { ShortcutModal } from './components/Overlays/ShortcutModal';
-import { TemplateModal } from './components/Overlays/TemplateModal';
 import { ToastContainer } from './components/Overlays/ToastContainer';
 import { readDocument, saveLocalDocument } from './components/Toolbar/documentFiles';
 import { TopToolbar } from './components/Toolbar/TopToolbar';
@@ -18,6 +15,10 @@ import { useEditorStore } from './store/useEditorStore';
 import { useCommandPaletteStore } from './store/useCommandPaletteStore';
 import { openSceneSearch } from './store/useSceneSearchStore';
 import { useAppearanceStore } from './store/useAppearanceStore';
+
+const MermaidModal = lazy(() => import('./components/Overlays/MermaidModal').then(module => ({ default: module.MermaidModal })));
+const ExportModal = lazy(() => import('./components/Overlays/ExportModal').then(module => ({ default: module.ExportModal })));
+const TemplateModal = lazy(() => import('./components/Overlays/TemplateModal').then(module => ({ default: module.TemplateModal })));
 
 const compactScreen = '(max-width: 767px)';
 
@@ -43,6 +44,8 @@ function DraftSaveNotice() {
 
 export default function App() {
   const mermaidOpen = useEditorStore(s => s.mermaidModalOpen);
+  const exportOpen = useEditorStore(s => s.exportModalOpen);
+  const templateOpen = useEditorStore(s => s.templateModalOpen);
   const theme = useEditorStore(s => s.document.canvas.theme);
   const selectedCount = useEditorStore(s => s.selectedIds.length);
   const inspectorEnabled = useEditorStore(s => s.rightPanelOpen);
@@ -166,9 +169,11 @@ export default function App() {
             void insertImageFiles(files, getCanvasSize());
           }
         }} />
-      {mermaidOpen && <MermaidModal getCanvasSize={getCanvasSize} />}
-      <ExportModal />
-      <TemplateModal onAfterLoad={fitContent} />
+      <Suspense fallback={null}>
+        {mermaidOpen && <MermaidModal getCanvasSize={getCanvasSize} />}
+        {exportOpen && <ExportModal />}
+        {templateOpen && <TemplateModal onAfterLoad={fitContent} />}
+      </Suspense>
       <ContextMenu />
       <CommandPalette onSearch={openSceneSearch} getCanvasSize={getCanvasSize} />
       <ShortcutModal />
