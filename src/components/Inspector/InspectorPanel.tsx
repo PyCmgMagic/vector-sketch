@@ -193,7 +193,7 @@ export function InspectorPanel({ canvasSettings = false, onClose }: InspectorPan
   const locked = selected.length > 0 && selected.every(el => el.locked);
   const Icon = !selected.length ? PanelsTopLeft : single ? layerTypes[single.type].icon : BoxSelect;
   return <aside data-theme={theme} data-inspector-mode={selected.length ? 'object' : 'canvas'} aria-label="属性检视器"
-    className="editor-inspector editor-surface flex min-h-0 flex-col overflow-hidden text-xs text-(--ink) [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-1 [&_:focus-visible]:outline-(--primary)">
+    className="editor-inspector editor-surface flex min-h-0 flex-col overflow-hidden text-[13px] text-(--ink) [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-1 [&_:focus-visible]:outline-(--primary)">
     <div className="flex min-h-11 shrink-0 items-center gap-1.5 border-b border-(--border) px-3">
       <Icon size={14} aria-hidden="true" className="shrink-0 text-(--muted)" />
       <h2 className="min-w-0 flex-1 truncate font-medium" title={single?.name}>{single?.name ?? (selected.length ? '已选 ' + selected.length + ' 个元素' : '画布属性')}</h2>

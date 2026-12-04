@@ -15,6 +15,9 @@
     "test:browser": "pnpm build && node scripts/run-acceptance.cjs"
   },
   "dependencies": {
+    "@fontsource-variable/ibm-plex-sans": "5.3.0",
+    "@fontsource-variable/noto-sans-sc": "5.3.1",
+    "@fontsource/ibm-plex-mono": "5.3.0",
     "lucide-react": "^0.511.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

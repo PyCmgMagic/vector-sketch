@@ -35,7 +35,7 @@ export function CanvasStatusBar({ size, viewport, selectedCount, selectedElement
         <div role="group" aria-label="画布视图" className="editor-view-island editor-surface pointer-events-auto flex items-center p-1">
           <IconButton label="缩小" icon={Minus} disabled={viewport.zoom <= 0.1}
             onClick={() => zoomByFactor(1 / 1.2, center)} />
-          <button type="button" className="icon-button min-w-12 px-1.5 text-xs" aria-label="重置为 100%"
+          <button type="button" className="icon-button min-w-12 px-1.5 font-mono text-xs" aria-label="重置为 100%"
             onClick={resetZoom}>{Math.round(viewport.zoom * 100)}%</button>
           <IconButton label="放大" icon={Plus} disabled={viewport.zoom >= 5}
             onClick={() => zoomByFactor(1.2, center)} />

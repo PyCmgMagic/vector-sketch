@@ -88,7 +88,7 @@ function OpenCommandPalette({ onSearch, getCanvasSize }: EditorCommandContext) {
           onClick={() => run(command.id)} onPointerMove={() => { if (available) setActiveId(command.id); }}
           className={`flex min-h-10 w-full items-center justify-between gap-3 rounded-md px-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-(--primary) focus-visible:outline-offset-[-2px] disabled:opacity-40 ${selected ? 'bg-(--primary)/10 text-(--primary)' : 'text-(--ink) enabled:hover:bg-(--border)/50'}`}>
           <span className="truncate">{command.label}</span>
-          {command.shortcut && <kbd className="shrink-0 font-sans text-[10px] text-(--muted)">{command.shortcut}</kbd>}
+          {command.shortcut && <kbd className="editor-keycap shrink-0 text-(--muted)">{command.shortcut}</kbd>}
         </button>;
       })}
       {!commands.length && <p role="status" className="px-2 py-6 text-center text-sm text-(--muted)">没有匹配的命令</p>}

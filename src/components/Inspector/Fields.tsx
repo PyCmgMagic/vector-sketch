@@ -4,7 +4,7 @@ import { roundCoord } from '../../core/geometry/bounds';
 import type { DocumentSnapshot } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
 
-export const control = 'h-8 min-w-0 rounded-lg border border-transparent bg-(--control) px-2.5 text-xs text-(--ink) outline-none focus-visible:border-(--primary) focus-visible:ring-2 focus-visible:ring-(--primary-soft)';
+export const control = 'h-8 min-w-0 rounded-lg border border-transparent bg-(--control) px-2.5 text-[13px] text-(--ink) outline-none focus-visible:border-(--primary) focus-visible:ring-2 focus-visible:ring-(--primary-soft)';
 export const button = control + ' inline-flex items-center justify-center gap-1.5 transition-colors hover:bg-(--hover) disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-(--primary-soft) aria-pressed:text-(--primary) motion-reduce:transition-none';
 export const row = 'flex min-h-8 items-center justify-between gap-2';
 
@@ -17,7 +17,7 @@ export function SelectField(props: ComponentProps<'select'>) {
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section className="space-y-3 px-4 py-3.5">
-    <h3 className="text-[11px] font-medium text-(--muted)">{title}</h3>
+    <h3 className="editor-section-title">{title}</h3>
     {children}
   </section>;
 }
@@ -31,7 +31,7 @@ export function Disclosure({ title, children, compact = false, defaultOpen = fal
     <summary aria-label={title} onKeyDown={event => {
       if (['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) event.stopPropagation();
     }}
-      className={`flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-medium text-(--muted) outline-none hover:text-(--ink) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--primary) [&::-webkit-details-marker]:hidden ${compact ? 'min-h-7 rounded-md' : 'min-h-11 px-4'}`}>
+      className={`editor-disclosure-title flex cursor-pointer list-none items-center justify-between gap-2 text-(--muted) outline-none hover:text-(--ink) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--primary) [&::-webkit-details-marker]:hidden ${compact ? 'min-h-7 rounded-md' : 'min-h-11 px-4'}`}>
       {title}<ChevronDown size={13} aria-hidden="true" className={'shrink-0' + (open ? ' rotate-180' : '')} />
     </summary>
     <div className={compact ? 'space-y-3 pt-2' : 'space-y-3 px-4 pb-4'}>{children}</div>
@@ -45,7 +45,7 @@ export function NumberField({ label, value, onCommit, min, unit, integer = false
   return <label className={control + ' flex items-center gap-1.5 focus-within:border-(--primary)'}>
     <span className="shrink-0 text-(--muted)">{label}</span>
     <input type="number" step="any" min={min} value={draft ?? (integer ? roundCoord(value) : value)}
-      className="w-full min-w-0 bg-transparent text-right font-mono tabular-nums outline-none" aria-label={label}
+      className="w-full min-w-0 bg-transparent text-right font-mono text-xs tabular-nums outline-none" aria-label={label}
       onChange={e => setDraft(e.target.value)}
       onKeyDown={e => {
         if (e.nativeEvent.isComposing) return;
@@ -139,7 +139,7 @@ export function Slider({ label, value, min, max, unit, onChange }: {
   const { begin, finish } = useFieldTransaction();
   return <label className="block">
     <span className="flex justify-between">
-      {label}<span className="font-mono text-[11px] tabular-nums">{value === undefined ? '混合' : value + unit}</span>
+      {label}<span className="font-mono text-xs tabular-nums">{value === undefined ? '混合' : value + unit}</span>
     </span>
     <input type="range" min={min} max={max} value={value ?? min}
       aria-label={label} aria-valuetext={value === undefined ? '混合' : value + unit}

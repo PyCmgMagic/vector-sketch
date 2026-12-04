@@ -26,7 +26,7 @@ export function AppearancePicker({ anchor, closing, onRequestClose, onClosed, th
   return <AnchoredPopover anchor={anchor} closing={closing} onRequestClose={onRequestClose} onClosed={onClosed}
     theme={theme} role="dialog" label="界面配色" id="editor-appearance-picker" className="w-72 p-3">
     <div className="mb-2 flex items-center justify-between pl-1">
-      <h2 className="text-sm font-medium">界面配色</h2>
+      <h2 className="editor-panel-title">界面配色</h2>
       <IconButton icon={X} label="关闭界面配色" onClick={() => onRequestClose(true)} />
     </div>
     <div ref={group} role="radiogroup" aria-label="界面强调色" className="grid grid-cols-2 gap-2">

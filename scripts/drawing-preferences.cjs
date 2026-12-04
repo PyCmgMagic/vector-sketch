@@ -66,11 +66,11 @@ async function verify(url) {
     assert.equal(await tool.locator('option').count(), 11);
     await dialog.getByRole('button', { name: '采用选中样式', exact: true }).click();
     assert.equal(await dialog.getByRole('textbox', { name: '新图形填充色数值' }).inputValue(), '#EDE9FE');
-    assert.equal(await dialog.getByRole('combobox', { name: '新文字字体' }).inputValue(), 'mono');
+    assert(await dialog.getByRole('radiogroup', { name: '新文字字体' }).getByRole('radio', { name: '等宽', exact: true }).isChecked());
     assert.equal(await dialog.getByRole('spinbutton', { name: '新文字字号' }).inputValue(), '24');
     await tool.selectOption('ellipse');
     await color('新图形描边色', '#A16207'); await color('新图形填充色', '#FDE68A');
-    await dialog.getByRole('combobox', { name: '新文字字体' }).selectOption('serif');
+    await dialog.getByRole('radiogroup', { name: '新文字字体' }).getByRole('radio', { name: '衬线', exact: true }).check();
     await continuous.uncheck(); await close();
     assert(await ui.button('更多工具').evaluate(element => element === document.activeElement), 'Escape restores the opener');
     assert.deepEqual((await ui.save()).elements, baseline.elements, 'Preferences never modify existing artwork');
@@ -114,7 +114,7 @@ async function verify(url) {
     assert.equal(await dialog.getByRole('textbox', { name: '新图形填充色数值' }).inputValue(), '#FDE68A');
     assert(await continuous.isChecked());
     await tool.selectOption('rect');
-    assert.equal(await dialog.getByRole('combobox', { name: '新文字字体' }).inputValue(), 'mono');
+    assert(await dialog.getByRole('radiogroup', { name: '新文字字体' }).getByRole('radio', { name: '等宽', exact: true }).isChecked());
     await close(); await ui.load({ ...baseline, name: '导入不受绘图偏好影响' });
     assert.deepEqual((await ui.save()).elements, baseline.elements, 'Imported elements keep their original values');
     await open('rect'); await dialog.getByRole('button', { name: '恢复工具默认', exact: true }).click();

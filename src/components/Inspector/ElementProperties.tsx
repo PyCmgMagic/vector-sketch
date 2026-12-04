@@ -8,12 +8,13 @@ import { scaleFreehandPoints } from '../../core/geometry/transform';
 import { transformLabelOffset } from '../../core/geometry/labelOffset';
 import { DEFAULT_CONNECTOR_LABEL_WIDTH, fitShapeToText, labelPadding, sizeShapeToLabel } from '../../core/text/layout';
 import type {
-  ArrowHead, Bounds, CanvasElement, ConnectableShapeElement, ConnectorElement, FontFamilyKey, Point, RouteMode, ShapeLabel,
+  ArrowHead, Bounds, CanvasElement, ConnectableShapeElement, ConnectorElement, Point, RouteMode, ShapeLabel,
 } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
 import { button, ColorField, control, Disclosure, NumberField, row, Section, SelectField, useFieldTransaction } from './Fields';
 import { ImageProperties } from './ImageProperties';
 import { ConnectorLabelPosition } from './ConnectorLabelPosition';
+import { FontFamilyPicker } from '../UI/FontFamilyPicker';
 
 type LabeledElement = ConnectableShapeElement | ConnectorElement;
 
@@ -106,13 +107,8 @@ export function TransformFields({ element }: { element: CanvasElement }) {
 
 function FontFields({ style, onChange }: { style: ShapeLabel; onChange: (patch: Partial<ShapeLabel>) => void }) {
   return <>
-    <div className="grid grid-cols-2 gap-2">
-      <SelectField aria-label="字体族" value={style.fontFamily}
-        onChange={e => onChange({ fontFamily: e.target.value as FontFamilyKey })}>
-        <option value="sans">无衬线</option><option value="serif">衬线</option><option value="mono">等宽</option>
-      </SelectField>
-      <NumberField label="字号" value={style.fontSize} min={0.01} onCommit={fontSize => onChange({ fontSize })} />
-    </div>
+    <FontFamilyPicker label="字体族" value={style.fontFamily} onChange={fontFamily => onChange({ fontFamily })} />
+    <NumberField label="字号" value={style.fontSize} min={0.01} onCommit={fontSize => onChange({ fontSize })} />
     <ColorField label="文字颜色" value={style.color} onChange={color => onChange({ color })} />
   </>;
 }

@@ -1,0 +1,53 @@
+@import "@fontsource-variable/ibm-plex-sans/wght.css";
+@import "@fontsource-variable/noto-sans-sc/wght.css";
+
+/* UI assets are served by the application. Artwork keeps its own font stacks. */
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+}
+
+@theme {
+  --font-sans: "IBM Plex Sans Variable", "Noto Sans SC Variable", "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "IBM Plex Mono", "Noto Sans SC Variable", "Cascadia Code", "SFMono-Regular", Consolas, "Microsoft YaHei", monospace;
+}
+
+/* Limit type treatment to chrome: SVG text and exported artwork must agree. */
+.editor-section-title {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 18px;
+}
+
+.editor-disclosure-title {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.editor-keycap {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.editor-panel-title {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+}

@@ -74,7 +74,7 @@ export function ToolbarMenu({ id, label, anchor, closing, focusLast, theme, item
           <Icon size={16} strokeWidth={1.7} aria-hidden="true" className="shrink-0 text-(--muted)" />
           <span className="min-w-0 flex-1">{item.label}</span>
           {item.checked && <Check size={14} aria-hidden="true" className="shrink-0 text-(--primary)" />}
-          {item.shortcut && <kbd className="shrink-0 font-sans text-[10px] text-(--muted)">{item.shortcut}</kbd>}
+          {item.shortcut && <kbd className="editor-keycap shrink-0 text-(--muted)">{item.shortcut}</kbd>}
         </button>
       </div>)}
     </div>

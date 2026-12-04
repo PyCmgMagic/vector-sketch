@@ -10,6 +10,7 @@ import { createDrawingElement } from '../Canvas/createDrawingElement';
 import { button, ColorField, NumberField, row, SelectField } from '../Inspector/Fields';
 import { AnchoredPopover } from '../Overlays/AnchoredPopover';
 import { IconButton } from '../UI/IconButton';
+import { FontFamilyPicker } from '../UI/FontFamilyPicker';
 
 interface DrawingSettingsProps {
   anchor: HTMLButtonElement;
@@ -61,9 +62,9 @@ export function DrawingSettings({ anchor, closing, theme, onRequestClose, onClos
   }
 
   return <AnchoredPopover anchor={anchor} closing={closing} onRequestClose={onRequestClose} onClosed={onClosed}
-    theme={theme} role="dialog" label="绘图设置" id="editor-drawing-settings" className="w-80 p-4 text-xs">
+    theme={theme} role="dialog" label="绘图设置" id="editor-drawing-settings" className="w-80 p-4 text-[13px]">
     <div className="mb-3 flex items-center justify-between">
-      <h2 className="text-sm font-medium">绘图设置</h2>
+      <h2 className="editor-panel-title">绘图设置</h2>
       <IconButton icon={X} label="关闭绘图设置" onClick={() => onRequestClose(true)} />
     </div>
     <label className={row}>工具
@@ -93,12 +94,8 @@ export function DrawingSettings({ anchor, closing, theme, onRequestClose, onClos
       </>}
       {text && <>
         <ColorField label="新文字颜色" value={text.color} onChange={color => typography({ color })} />
-        <div className="grid grid-cols-2 gap-2">
-          <SelectField aria-label="新文字字体" value={text.fontFamily} onChange={event => typography({ fontFamily: event.target.value as FontFamilyKey })}>
-            <option value="sans">无衬线</option><option value="serif">衬线</option><option value="mono">等宽</option>
-          </SelectField>
-          <NumberField label="新文字字号" value={text.fontSize} min={8} onCommit={fontSize => typography({ fontSize })} />
-        </div>
+        <FontFamilyPicker label="新文字字体" value={text.fontFamily} onChange={fontFamily => typography({ fontFamily })} />
+        <NumberField label="新文字字号" value={text.fontSize} min={8} onCommit={fontSize => typography({ fontSize })} />
       </>}
       <div className="grid grid-cols-2 gap-2 border-t border-(--border) pt-3">
         <button type="button" className={button} disabled={!source || busy}

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./styles/typography.css";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root,
@@ -83,7 +84,9 @@
 
 body {
   margin: 0;
-  font-family: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -174,7 +177,7 @@ body {
   pointer-events: none;
 }
 .editor-tooltip kbd {
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   opacity: 0.75;
 }
@@ -214,8 +217,9 @@ body {
   padding: 0 8px;
   background: transparent;
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 20px;
   text-overflow: ellipsis;
 }
 .editor-document-title:hover { background: var(--control); }

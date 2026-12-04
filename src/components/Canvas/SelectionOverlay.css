@@ -3,7 +3,7 @@
 }
 
 .selection-transform-hud-text {
-  font-family: "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 

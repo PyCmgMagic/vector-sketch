@@ -44,6 +44,8 @@ flowchart LR
 
 **工作台与配色**　文档菜单包含新建、打开、保存、模板及 Mermaid 导入；视图菜单包含图层、属性、网格、吸附、主题与快捷键。「视图 → 界面配色」可切换鸢尾、晴蓝、梅紫、绯红、琥珀、石墨，自动记住偏好。界面配色独立于作品文件，已有图形颜色保持原值。选中对象后右侧显示常用属性；「位置与变换」「配色预设」等按需展开。绘图色卡的描边、填充和文字成套应用，可撤销。[色卡预览](docs/color-cards.html) · [视觉系统与来源](docs/visual-system.md)
 
+**字体与排版**　界面采用 IBM Plex Sans 与 Noto Sans SC，尺寸、坐标、HEX 和快捷键使用 IBM Plex Mono，字体随应用本地提供。属性面板与绘图设置用带真实字样的卡片选择无衬线、衬线或等宽，支持键盘方向键。界面字体与作品字体分开，旧图和导出保持原有字体语义。[字体设计与来源](docs/typography.md)
+
 **灰度打印预览**　使用画布左下角的「灰度打印预览」或「视图菜单 → 灰度打印预览」查看配色在黑白纸上的效果，关掉后恢复原色。打开导出窗口时，「灰度导出」会沿用当前预览状态；也可以单独切换，导出彩色或灰度 SVG、PNG。
 
 **主题与纸张颜色**　亮色和暗色主题作用于整个工作台，包括工具栏、侧栏和浮层。空白文档使用默认纸张时，纸张随主题切换。文档已有图形或已选自定义背景时，切换主题会保留纸张背景和作品配色，因此导出效果也能保持一致。新建文本、直线、箭头和画笔笔迹会根据纸张明度选择初始文字或描边色。需要指定颜色时，可在属性面板修改。
@@ -101,7 +103,7 @@ pnpm exec playwright install chromium
 pnpm test:browser
 ```
 
-`test:browser` 构建生产版本并在临时本地端口运行 14 个验收脚本，覆盖基础绘图、编辑增强、容器／出图、查找与样式、命令与键盘流程、工作台布局、拖拽／视口／变换手势，以及节点换形、个人组件更新和绘图偏好，结束后关闭服务。失败截图保存在 `test-results/`；GitHub Actions 使用相同命令，在 Ubuntu 24.04 上为固定版本 Playwright 1.58.2 安装 Chromium 及系统依赖。
+`test:browser` 构建生产版本并在临时本地端口运行 15 个验收脚本，覆盖基础绘图、编辑增强、容器／出图、查找与样式、命令与键盘流程、工作台布局、拖拽／视口／变换手势，以及节点换形、个人组件更新、绘图偏好和字体，结束后关闭服务。失败截图保存在 `test-results/`；GitHub Actions 使用相同命令，在 Ubuntu 24.04 上为固定版本 Playwright 1.58.2 安装 Chromium 及系统依赖。
 
 React 19 与 TypeScript 管理界面，SVG 渲染画布，Zustand 保存文档和交互状态。Vite 与 Tailwind CSS 负责构建和样式，Lucide 提供图标，Vitest 与 ESLint 分别承担自动化测试和静态检查。
 
@@ -160,8 +162,10 @@ Windows Server 2025 全新环境已按上述命令完成安装、386 项测试�
 | @types/node、@types/react、@types/react-dom | 类型声明 | MIT · [DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped) |
 | ESLint、@eslint/js、typescript-eslint、globals | 代码规范检查 | MIT · [ESLint](https://github.com/eslint/eslint) · [typescript-eslint](https://github.com/typescript-eslint/typescript-eslint) · [globals](https://github.com/sindresorhus/globals) |
 | Vitest | 引擎单测与状态集成测试 | MIT · [Vitest](https://github.com/vitest-dev/vitest) |
+| IBM Plex Sans、IBM Plex Mono | 界面拉丁文字与数值，通过 Fontsource 自托管 | SIL OFL 1.1 · [IBM Plex](https://github.com/IBM/plex) · [Sans 许可](public/fonts/licenses/ibm-plex-sans.txt) · [Mono 许可](public/fonts/licenses/ibm-plex-mono.txt) |
+| Noto Sans SC | 界面中文，通过 Fontsource 自托管 | SIL OFL 1.1 · [Noto CJK](https://github.com/notofonts/noto-cjk) · [许可](public/fonts/licenses/noto-sans-sc.txt) |
 
-直接依赖及其解析版本可核对 [package.json](package.json) 和 [pnpm-lock.yaml](pnpm-lock.yaml)。各依赖的版权与许可文本随其安装包提供。模板与色卡以 TypeScript 数据定义，新增色卡引用 [Radix Colors](https://www.radix-ui.com/colors) 与 [Happy Hues 12](https://www.happyhues.co/palettes/12) 的色值，来源与配对方式记录在[视觉系统](docs/visual-system.md)。文字调用用户设备已有字体，仓库未分发字体文件、外部数据集或模型权重。项目自身的对外许可尚未声明。
+直接依赖及其解析版本可核对 [package.json](package.json) 和 [pnpm-lock.yaml](pnpm-lock.yaml)。各依赖的版权与许可文本随其安装包提供。模板与色卡以 TypeScript 数据定义，新增色卡引用 [Radix Colors](https://www.radix-ui.com/colors) 与 [Happy Hues 12](https://www.happyhues.co/palettes/12) 的色值，来源与配对方式记录在[视觉系统](docs/visual-system.md)。界面字体随构建分发并保留许可，作品文字继续调用设备字体；没有引入外部数据集或模型权重。项目自身的对外许可尚未声明。
 
 ## 7. AI 工具使用声明
 
