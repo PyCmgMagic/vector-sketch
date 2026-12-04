@@ -20,6 +20,7 @@ import type {
 import { computeDragSnap } from '../core/snap/snapEngine';
 import type { DragSnapMemory } from '../core/snap/snapEngine';
 import { useEditorStore } from '../store/useEditorStore';
+import { useCanvasNavigation } from './useCanvasNavigation';
 
 type SvgPointer = ReactPointerEvent<SVGSVGElement>;
 type SvgMouse = ReactMouseEvent<SVGSVGElement>;
@@ -28,6 +29,7 @@ type Modifiers = Pick<SvgPointer, 'shiftKey' | 'altKey'>;
 type Endpoint = 'start' | 'end';
 type GestureData =
   | { mode: 'panning'; viewport: ViewportState }
+  | { mode: 'placing-text'; target?: CanvasElement }
   | { mode: 'drawing'; origin: ConnectableShapeElement | FreehandElement; points: Point[] }
   | { mode: 'connecting'; origin: ConnectorElement; endpoint: Endpoint; existing: boolean }
   | { mode: 'marquee'; previousIds: string[]; additive: boolean }
@@ -47,7 +49,7 @@ type Gesture = GestureData & {
   ownsTransaction: boolean;
   threshold: number;
 };
-type PointerMode = Gesture['mode'] | 'idle' | 'editing-text';
+type PointerMode = Gesture['mode'] | 'idle' | 'editing-text' | 'pinching';
 
 const state = useEditorStore.getState;
 const duringGesture = { recordHistory: false };
@@ -248,19 +250,15 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     setGestureMode('idle');
   }, [svgRef]);
 
+  const navigation = useCanvasNavigation(svgRef, {
+    cancelObjectGesture: () => finish(true), isObjectGestureActive: () => active.current !== null,
+    onModeChange: setGestureMode, onPointerChange: setScreen,
+  });
+  const { cancel: cancelNavigation, isActive: navigationIsActive } = navigation;
+
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
-    function wheel(event: WheelEvent) {
-      if (!svg) return;
-      event.preventDefault();
-      if (active.current) return;
-      const screen = screenPoint(svg, event);
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? svg.clientHeight : 1;
-      const delta = Math.max(-500, Math.min(500, event.deltaY * unit));
-      state().zoomByFactor(Math.exp(-delta * 0.002), screen);
-      setScreen(screen);
-    }
     function keydown(event: KeyboardEvent) {
       if (event.target instanceof Element &&
         event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"]')) return;
@@ -274,10 +272,11 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
         space.current = true;
         setSpaceDown(true);
         if (svg?.matches(':hover,:focus')) event.preventDefault();
-      } else if (event.key === 'Escape' && active.current) {
+      } else if (event.key === 'Escape' && (active.current || navigationIsActive())) {
         event.preventDefault();
         event.stopImmediatePropagation();
         finish(true);
+        cancelNavigation();
         state().setActiveTool('select');
       }
     }
@@ -294,6 +293,7 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     function blur() {
       releaseSpace();
       finish(true);
+      cancelNavigation();
       showAnchor(null);
     }
     function onTouchMove(event: TouchEvent) {
@@ -301,7 +301,6 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
       // compatibility click from the next tap, even if it lands on a toolbar button.
       if (active.current && event.cancelable) event.preventDefault();
     }
-    svg.addEventListener('wheel', wheel, { passive: false });
     svg.addEventListener('touchmove', onTouchMove, { passive: false });
     window.addEventListener('keydown', keydown, true);
     window.addEventListener('keyup', keyup, true);
@@ -309,27 +308,41 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     const unsubscribe = useEditorStore.subscribe((next, previous) => {
       // An undo/redo or document replacement can supersede a captured pointer.
       if ((active.current?.ownsTransaction && !next.history.pendingSnapshot)
+        || next.documentSession !== previous.documentSession
         || (next.history !== previous.history && next.viewport !== previous.viewport)) {
         finish(false);
+        cancelNavigation();
         showAnchor(null);
       } else if (next.activeTool !== previous.activeTool) {
         finish(true);
+        cancelNavigation();
         showAnchor(null);
       }
     });
     return () => {
       unsubscribe();
-      svg.removeEventListener('wheel', wheel);
       svg.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('keydown', keydown, true);
       window.removeEventListener('keyup', keyup, true);
       window.removeEventListener('blur', blur);
       finish(true);
+      cancelNavigation();
       showAnchor(null);
     };
-  }, [svgRef, finish]);
+  }, [svgRef, finish, cancelNavigation, navigationIsActive]);
+
+  function placeText(start: Point, target: CanvasElement | undefined, svg: SVGSVGElement) {
+    const store = state();
+    const editable = target && !target.locked && target.type !== 'freehand';
+    const element = editable ? target : createCanvasElement('text', roundPoint(start), svg);
+    if (!editable) store.addElement(element);
+    else store.selectElementWithGroup(element.id, { bypassGroup: true });
+    store.setActiveTool('select');
+    store.setEditingElementId(element.id);
+  }
 
   function onPointerDown(e: SvgPointer) {
+    if (navigation.onPointerDown(e)) return;
     if (active.current || (e.button !== 0 && e.button !== 1)) return;
     e.preventDefault();
     // Blur commits the textarea synchronously, before the next history transaction.
@@ -352,12 +365,10 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
       return;
     }
     if (tool === 'text') {
-      const editable = target && !target.locked && target.type !== 'freehand';
-      const element = editable ? target : createCanvasElement('text', roundPoint(start), e.currentTarget);
-      if (!editable) store.addElement(element);
-      else store.selectElementWithGroup(element.id, { bypassGroup: true });
-      store.setActiveTool('select');
-      store.setEditingElementId(element.id);
+      // A second finger can turn a touch tap into navigation. Defer text
+      // creation until release so a pinch never leaves an empty text object.
+      if (e.pointerType === 'touch') begin({ mode: 'placing-text', target });
+      else placeText(start, target, e.currentTarget);
       return;
     }
     if (tool !== 'select') {
@@ -562,14 +573,21 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
   useLayoutEffect(() => { updatePointer.current = update; });
 
   function onPointerUp(e: SvgPointer) {
+    if (navigation.onPointerUp(e)) return;
     const g = active.current;
     if (!g || g.pointerId !== e.pointerId) return;
     update(e, true);
+    if (g.mode === 'placing-text') {
+      finish(false);
+      if (!g.moved) placeText(g.start, g.target, e.currentTarget);
+      return;
+    }
     if (g.mode === 'dragging' && !g.moved && g.clickTarget) state().selectElementWithGroup(g.clickTarget);
     finish(false);
   }
 
   function onCancel(e: SvgPointer) {
+    if (navigation.onPointerCancel(e)) return;
     if (active.current?.pointerId === e.pointerId) finish(true);
   }
 
@@ -587,6 +605,7 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
   function onContextMenu(e: SvgMouse) {
     e.preventDefault();
     if (active.current) finish(true);
+    cancelNavigation();
     const store = state();
     const target = targetElement(e.target);
     if (target && !store.selectedIds.includes(target.id)) store.selectElementWithGroup(target.id);
@@ -597,12 +616,12 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
   }
 
   const mode: PointerMode = editing ? 'editing-text' : gestureMode;
-  const cursor = mode === 'panning' ? 'grabbing' : activeTool === 'hand' || spaceDown ? 'grab'
+  const cursor = mode === 'panning' || mode === 'pinching' ? 'grabbing' : activeTool === 'hand' || spaceDown ? 'grab'
     : mode === 'dragging' ? 'move' : activeTool === 'text' ? 'text' : activeTool === 'select' ? 'default' : 'crosshair';
   return {
     mode, draft, marquee, rotationAngle, selectionTransformOverlay, worldPoint: screen && screenToWorld(screen, viewport), cursor,
     handlers: {
-      onPointerDown, onPointerMove: (e: SvgPointer) => update(e, false), onPointerUp,
+      onPointerDown, onPointerMove: (e: SvgPointer) => { if (!navigation.onPointerMove(e)) update(e, false); }, onPointerUp,
       onPointerCancel: onCancel,
       onLostPointerCapture: (e: SvgPointer) => {
         if (!e.currentTarget.hasPointerCapture(e.pointerId)) onCancel(e);
