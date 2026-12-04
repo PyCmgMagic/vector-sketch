@@ -154,7 +154,8 @@ export default function App() {
           <CanvasViewport onOpenProject={openProject} />
           <DraftSaveNotice />
         </main>
-        <Suspense fallback={null}>
+        <Suspense fallback={inspectorVisible && <div aria-hidden="true" className="editor-inspector pointer-events-none"
+          data-inspector-mode={selectedCount ? 'object' : 'canvas'} />}>
           {inspectorVisible && <InspectorPanel canvasSettings={canvasSettings} onClose={() => {
             setCanvasSettings(false);
             useEditorStore.getState().setPanelOpen('right', false);
