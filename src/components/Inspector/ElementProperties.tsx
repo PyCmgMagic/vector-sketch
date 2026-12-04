@@ -1,4 +1,6 @@
 import { AlignCenter, AlignLeft, AlignRight, Bold } from 'lucide-react';
+import { convertSelectedShapes } from '../../commands/shapeCommands';
+import { isConvertibleShape, isConvertibleShapeType, SHAPE_CONVERSIONS } from '../../core/model/shapeConversion';
 import { isConnectableShape } from '../../core/connectors/anchors';
 import { getElementCenter, rotatePoint } from '../../core/geometry/bounds';
 import { resizeImageDimension } from '../../core/geometry/imageAspect';
@@ -14,6 +16,25 @@ import { ImageProperties } from './ImageProperties';
 import { ConnectorLabelPosition } from './ConnectorLabelPosition';
 
 type LabeledElement = ConnectableShapeElement | ConnectorElement;
+
+export function ShapeTypeField({ selected }: { selected: CanvasElement[] }) {
+  const busy = useEditorStore(state => state.editingElementId !== null || state.history.pendingSnapshot !== null);
+  const shapes = selected.filter(element => element.visible && isConvertibleShape(element));
+  if (!shapes.length) return null;
+  const value = shapes.every(element => element.type === shapes[0].type) ? shapes[0].type : '';
+  return <div className="px-4 pt-3.5">
+    <label className={row}>图形类型
+      <SelectField aria-label="图形类型" value={value} disabled={busy || shapes.every(element => element.locked)}
+        onChange={event => {
+          const type = event.target.value;
+          if (isConvertibleShapeType(type)) convertSelectedShapes(type);
+        }}>
+        {value === '' && <option value="" disabled>多种类型</option>}
+        {SHAPE_CONVERSIONS.map(shape => <option key={shape.type} value={shape.type}>{shape.label}</option>)}
+      </SelectField>
+    </label>
+  </div>;
+}
 
 export function shapeLabel(element: LabeledElement): ShapeLabel {
   return element.label ?? {

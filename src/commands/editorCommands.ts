@@ -2,6 +2,8 @@ import { reorderSelection } from '../components/LayerPanel/layerOrder';
 import { fitCanvas } from '../components/Canvas/fitCanvas';
 import { openSelectionExport } from '../components/Overlays/ExportModal';
 import { isConnectableShape } from '../core/connectors/anchors';
+import { SHAPE_CONVERSIONS } from '../core/model/shapeConversion';
+import { canConvertSelectedShapes, convertSelectedShapes } from './shapeCommands';
 import { expandFrameSelection } from '../core/frames/membership';
 import type { ZOrderAction } from '../core/model/types';
 import { fitShapeToText } from '../core/text/layout';
@@ -91,6 +93,10 @@ export const editorCommands = [
     isEnabled: state => canReorder(state, 'backward'), run: () => reorderSelection('backward') },
   { id: 'send-back', label: '置于底层', keywords: ['置底', '图层', 'back'],
     isEnabled: state => canReorder(state, 'back'), run: () => reorderSelection('back') },
+  ...SHAPE_CONVERSIONS.map(({ type, label }) => ({
+    id: `convert-shape-${type}` as const, label: `转换为${label}`, keywords: ['图形', '节点', '类型', '转换', 'convert shape', type],
+    isEnabled: (state: EditorStoreState) => canConvertSelectedShapes(type, state), run: () => { convertSelectedShapes(type); },
+  })),
   { id: 'fit-text', label: '适应文字', keywords: ['自动尺寸', '文本', 'fit text'],
     isEnabled: state => editable(state).some(element => isConnectableShape(element) && fitShapeToText(element) !== element),
     run: state => state.updateElements(state.selectedIds, element => element.visible && isConnectableShape(element) ? fitShapeToText(element) : element,

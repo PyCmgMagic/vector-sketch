@@ -18,7 +18,7 @@ async function run(script, url) {
     if (!address || typeof address === 'string') throw new Error('Preview server did not bind a port');
     const url = `http://127.0.0.1:${address.port}`;
     const scenarios = process.argv.slice(2);
-    for (const script of scenarios.length ? scenarios : ['acceptance.cjs', 'editing-regression.cjs', 'diagram-workflow.cjs', 'editor-efficiency.cjs', 'style-reuse.cjs', 'command-palette.cjs', 'keyboard-flow.cjs', 'workspace-layout.cjs', 'precision-gestures.cjs', 'viewport-gestures.cjs', 'transform-gestures.cjs']) await run(script, url);
+    for (const script of scenarios.length ? scenarios : ['acceptance.cjs', 'editing-regression.cjs', 'diagram-workflow.cjs', 'editor-efficiency.cjs', 'style-reuse.cjs', 'command-palette.cjs', 'keyboard-flow.cjs', 'workspace-layout.cjs', 'precision-gestures.cjs', 'viewport-gestures.cjs', 'transform-gestures.cjs', 'shape-conversion.cjs']) await run(script, url);
   } finally {
     await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
   }
