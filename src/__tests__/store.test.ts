@@ -270,6 +270,29 @@ describe('视口、画布与草稿', () => {
     expect(state().document.canvas.background).toBe('#ABCDEF');
   });
 
+  it('拖动停顿或取消时保留已提交草稿，松手提交后才保存新坐标', async () => {
+    const entries = new Map<string, string>();
+    const setItem = vi.fn((key: string, value: string) => entries.set(key, value));
+    vi.stubGlobal('localStorage', { getItem: (key: string) => entries.get(key), setItem });
+    state = await openEditor();
+    addRect('a', 0);
+    state().beginTransaction();
+    state().moveSelection(10, 0);
+    vi.advanceTimersByTime(1000);
+    expect(loadDraftFromStorage()?.elements[0].x).toBe(0);
+    state().cancelTransaction();
+    vi.advanceTimersByTime(500);
+    expect(loadDraftFromStorage()?.elements[0].x).toBe(0);
+
+    state().beginTransaction();
+    state().moveSelection(20, 0);
+    vi.advanceTimersByTime(1000);
+    expect(loadDraftFromStorage()?.elements[0].x).toBe(0);
+    state().commitTransaction();
+    vi.advanceTimersByTime(500);
+    expect(loadDraftFromStorage()?.elements[0].x).toBe(20);
+  });
+
   it('连续修改仅在最后一次文档变更 500ms 后写入，重开编辑器恢复草稿', async () => {
     const entries = new Map<string, string>();
     const setItem = vi.fn((key: string, value: string) => entries.set(key, value));
