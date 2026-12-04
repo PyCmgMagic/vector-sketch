@@ -21,15 +21,19 @@ const closeTo = (actual, expected, message) => assert(Math.abs(actual - expected
     document.querySelector('[aria-label="矢量绘图画布"]')?.querySelectorAll('[data-element-id][aria-label]').length === expected, expected);
   try {
     await page.goto(url); await ui.canvas.waitFor();
-    await ui.button('导入 Mermaid').click();
+    await ui.action('导入 Mermaid');
     const mermaidSource = page.getByRole('textbox', { name: 'Mermaid 流程图代码' });
     await mermaidSource.fill('flowchart LR\n  A[输入] -->|处理| B[(归档)]');
     await page.getByRole('button', { name: '导入到画布', exact: true }).click();
     await count(3);
+    const inspectorBounds = await page.getByRole('complementary', { name: '属性检视器' }).boundingBox();
+    const graphBounds = await ui.canvas.locator('g[data-element-id][aria-label]').evaluateAll(nodes =>
+      nodes.map(node => ({ right: node.getBoundingClientRect().right })));
+    assert(graphBounds.every(node => node.right < inspectorBounds.x), 'Imported graph fits beside the newly mounted inspector');
     const mermaidDrawing = await ui.save();
     assert.deepEqual(mermaidDrawing.elements.map(el => el.type).sort(), ['arrow', 'cylinder', 'rect']);
     await key('Control+z'); await count(0); await key('Control+Shift+z'); await count(3);
-    await ui.button('导入 Mermaid').click();
+    await ui.action('导入 Mermaid');
     await mermaidSource.fill('flowchart LR\n  A ?? B');
     await mermaidSource.press('Control+a'); await mermaidSource.press('Control+c'); await mermaidSource.press('Control+v');
     assert.equal(await mermaidSource.inputValue(), 'flowchart LR\n  A ?? B');
@@ -71,6 +75,7 @@ const closeTo = (actual, expected, message) => assert(Math.abs(actual - expected
       startHead: 'none', endHead: 'arrow', routeMode: 'straight',
     }]));
     await key('Control+a'); await key('Control+g');
+    await ui.action('适应画布'); await ui.clearNotices();
     const before = await ui.save();
     await ui.dragHandle('se', 84, 16);
     const resized = await ui.save();
@@ -122,7 +127,7 @@ const closeTo = (actual, expected, message) => assert(Math.abs(actual - expected
       ctx.fillStyle = '#2563EB'; ctx.beginPath(); ctx.arc(100, 50, 35, 0, Math.PI * 2); ctx.fill();
       return canvas.toDataURL('image/png');
     });
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), ui.button('插入图片').click()]);
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), ui.action('插入图片')]);
     await chooser.setFiles({ name: 'ratio.png', mimeType: 'image/png', buffer: Buffer.from(pngData.split(',')[1], 'base64') });
     await ui.canvas.locator('image').waitFor();
     await ui.dragHandle('se', 100, 15);
@@ -131,6 +136,7 @@ const closeTo = (actual, expected, message) => assert(Math.abs(actual - expected
     assert.equal(image.originalWidth, 200); assert.equal(image.originalHeight, 100);
     const widthInput = page.getByRole('spinbutton', { name: 'W', exact: true });
     const heightInput = page.getByRole('spinbutton', { name: 'H', exact: true });
+    await ui.expand('位置与变换');
     await widthInput.fill('400'); await widthInput.press('Enter');
     closeTo((await ui.save()).elements[0].height, 200, 'Width input respects image ratio');
     await page.getByRole('checkbox', { name: '锁定宽高比' }).uncheck();
@@ -203,6 +209,7 @@ const closeTo = (actual, expected, message) => assert(Math.abs(actual - expected
 
     await ui.load({ ...before, name: '保存组件' });
     await key('Control+a');
+    await ui.showLayers();
     await page.getByRole('tab', { name: '组件库', exact: true }).click();
     const library = page.getByRole('region', { name: '个人组件库', exact: true });
     await library.getByRole('button', { name: '保存选区', exact: true }).click();
@@ -235,6 +242,7 @@ const closeTo = (actual, expected, message) => assert(Math.abs(actual - expected
     await importPackage(); await importPackage();
     assert.equal(await library.getByRole('button', { name: /^插入个人组件/ }).count(), 1);
     await page.reload(); await ui.canvas.waitFor();
+    await ui.showLayers();
     await page.getByRole('tab', { name: '组件库', exact: true }).click();
     await library.getByRole('button', { name: '插入个人组件 课程数据管线' }).waitFor();
     await ui.load(drawing('插入组件', []));
@@ -248,7 +256,7 @@ const closeTo = (actual, expected, message) => assert(Math.abs(actual - expected
     assert(insertedIds.has(insertedArrow.startBinding.elementId) && insertedIds.has(insertedArrow.endBinding.elementId));
     await key('Control+z'); await count(0); await key('Control+Shift+z'); await count(3);
     await ui.clearNotices(); await page.screenshot({ path: path.join(output, 'personal-library-light.png') });
-    await ui.button('切换到暗色主题').click();
+    await ui.action('切换到暗色主题');
     await library.getByRole('button', { name: '重命名组件 课程数据管线' }).click();
     await nameInput.waitFor({ state: 'visible' });
     await page.locator('[data-editor-popover]').evaluate(async el => { await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {}))); });
@@ -263,7 +271,7 @@ const closeTo = (actual, expected, message) => assert(Math.abs(actual - expected
     await page.getByRole('form', { name: '重命名个人组件' }).waitFor({ state: 'detached' });
     assert(await library.getByRole('button', { name: '重命名组件 课程数据管线' }).evaluate(el => el === document.activeElement));
     await page.setViewportSize({ width: 390, height: 844 });
-    await ui.button('图层面板').click();
+    await ui.action('图层面板');
     await page.getByRole('tab', { name: '组件库', exact: true }).click();
     await library.getByRole('button', { name: '重命名组件 课程数据管线' }).click();
     await nameInput.waitFor({ state: 'visible' });

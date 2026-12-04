@@ -37,7 +37,7 @@ function TemplateCard({ template, onLoad }: {
           type="button"
           aria-label={`一键载入${template.name}`}
           onClick={() => onLoad(template)}
-          className="mt-auto inline-flex min-h-10 items-center gap-2 rounded-md bg-blue-700 px-3.5 text-sm font-medium text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--primary)"
+          className="mt-auto inline-flex min-h-10 items-center gap-2 rounded-lg bg-(--primary) px-3.5 text-sm font-medium text-(--on-primary) hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--primary)"
         >
           一键载入 <ArrowUpRight size={16} aria-hidden="true" />
         </button>

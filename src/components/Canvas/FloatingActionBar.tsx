@@ -87,15 +87,18 @@ export const FloatingActionBar = memo(function FloatingActionBar({
   }, [anchorX, anchorY, size, elements, selectedIds, viewport, showHandles]);
 
   if (!bounds || !editable.length) return null;
+  const topLeft = worldToScreen(bounds, viewport);
+  if (topLeft.x > size.width || topLeft.y > size.height
+      || topLeft.x + bounds.width * viewport.zoom < 0 || topLeft.y + bounds.height * viewport.zoom < 0) return null;
   const store = useEditorStore.getState();
   const shadow = editable.every(el => el.style.shadow === true);
   const canGroup = editable.length > 1 && (editable[0].groupId === null || editable.some(el => el.groupId !== editable[0].groupId));
   const canUngroup = selected.some(el => el.groupId !== null);
   return (
     <div role="group" aria-label="选区快捷操作" ref={toolbar}
-      className="absolute z-10 flex w-max max-w-[calc(100%-8px)] items-center gap-0.5 overflow-x-auto rounded-full border border-(--border) bg-(--surface) p-1 text-(--ink) shadow-md">
+      className="editor-surface absolute z-10 flex w-max max-w-[calc(100%-8px)] items-center gap-0.5 overflow-x-auto p-1 text-(--ink)">
       {editable.some(el => el.type !== 'image') && <>
-        {COLOR_PALETTES[0].swatches.map(swatch => (
+        {(COLOR_PALETTES.find(palette => palette.id === 'radix-studio') ?? COLOR_PALETTES[0]).swatches.map(swatch => (
           <button type="button" key={swatch.name} title={swatch.name + '配色'} aria-label={swatch.name + '配色'}
             className={buttonStyle + ' w-6'} onClick={() => store.updateElements(selectedIds, el => applySwatch(el, swatch))}>
             <span aria-hidden="true" className="grid size-4 place-items-center rounded-full border"

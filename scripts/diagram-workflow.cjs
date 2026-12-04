@@ -32,12 +32,13 @@ const fixture = () => drawing('课程模块工作流', [
   const waitCount = expected => page.waitForFunction(expected => document.querySelector('[aria-label="矢量绘图画布"]')
     ?.querySelectorAll('[data-element-id][aria-label]').length === expected, expected);
   try {
-    await page.goto(url); await ui.canvas.waitFor(); await ui.load(fixture());
-    await frameLayer().click(); await ui.button('纳入框内对象').click();
+    await page.goto(url); await ui.canvas.waitFor(); await ui.load(fixture()); await ui.showLayers();
+    await frameLayer().click(); await ui.expand('容器成员'); await ui.button('纳入框内对象').click();
     const joined = await ui.save();
     assert.equal(joined.elements.filter(el => el.frameId === 'module').length, 3);
     assert.equal(joined.elements[0].id, 'module');
     assert.equal(member(joined, 'outside').frameId ?? null, null);
+    await ui.action('图层面板'); // Keep the Frame's left edge reachable under floating panels.
     const frameBox = await ui.node('module').locator('rect').first().boundingBox();
     const zoom = frameBox.width / 500;
     const x = frameBox.x + 10 * zoom, y = frameBox.y + 300 * zoom;
@@ -51,7 +52,9 @@ const fixture = () => drawing('课程模块工作流', [
     assert.deepEqual(member(moved, 'outside'), member(joined, 'outside'));
     near(member(moved, 'wire').startPoint.x, member(moved, 'input').x + 130);
     await key('Control+z'); assert.deepEqual((await ui.save()).elements, joined.elements);
+    await ui.showLayers();
     await frameLayer().click();
+    await ui.expand('位置与变换');
     const width = page.getByRole('spinbutton', { name: 'W', exact: true });
     await width.fill('620'); await width.press('Enter');
     assert.deepEqual(member(await ui.save(), 'input'), member(joined, 'input'));
@@ -60,7 +63,7 @@ const fixture = () => drawing('课程模块工作流', [
     await positionX.fill('70'); await positionX.press('Enter');
     near(member(await ui.save(), 'input').x, member(joined, 'input').x + 20);
     await key('Control+z');
-    await ui.button('选择整体').click(); await ui.dragHandle('se', 50, 30);
+    await ui.expand('容器成员'); await ui.button('选择整体').click(); await ui.dragHandle('se', 50, 30);
     const scaled = await ui.save();
     assert(member(scaled, 'module').width > member(joined, 'module').width);
     near(member(scaled, 'input').width / 130, member(scaled, 'module').width / 500);
@@ -76,6 +79,7 @@ const fixture = () => drawing('课程模块工作流', [
     const lockedFrame = { ...joined, elements: joined.elements.map(el => el.id === 'module' ? { ...el, locked: true } : el) };
     await ui.load(lockedFrame); await frameLayer().click();
     await layer('outside', '矩形').click({ modifiers: ['Shift'] });
+    await ui.clearNotices(); await ui.button('关闭属性面板').click();
     await ui.dragHandle('se', 60, 40);
     const lockedResize = await ui.save();
     assert(member(lockedResize, 'outside').width > member(joined, 'outside').width);
@@ -84,6 +88,8 @@ const fixture = () => drawing('课程模块工作流', [
     }
     await ui.load(joined);
     await layer('input', '矩形').click();
+    await ui.action('属性面板');
+    await ui.expand('所属容器');
     await ui.button('移出容器').click(); assert.equal(member(await ui.save(), 'input').frameId ?? null, null);
     await page.getByRole('combobox', { name: '所属容器' }).selectOption('frame:module');
     assert.equal(member(await ui.save(), 'input').frameId, 'module');
@@ -100,6 +106,7 @@ const fixture = () => drawing('课程模块工作流', [
     assert.deepEqual(member(afterLabel, 'wire').startBinding, member(beforeLabel, 'wire').startBinding);
     await key('Control+z'); assert.deepEqual(member(await ui.save(), 'wire'), member(beforeLabel, 'wire'));
     await key('Control+Shift+z');
+    await ui.expand('标签位置与宽度');
     const offsetX = page.getByRole('spinbutton', { name: '标签偏移 X', exact: true });
     await offsetX.fill('36'); await offsetX.press('Enter');
     near(member(await ui.save(), 'wire').labelOffset.x, 36);
@@ -112,7 +119,7 @@ const fixture = () => drawing('课程模块工作流', [
     await ui.clearNotices(); await page.screenshot({ path: path.join(output, 'label-position.png') });
     console.log('PASS 连线标签拖动/数值调整/恢复自动、单次撤销与文件往返，路径锚点不变');
 
-    await frameLayer().click(); await ui.button('导出容器').click();
+    await frameLayer().click(); await ui.expand('容器成员'); await ui.button('导出容器').click();
     await page.getByRole('radio', { name: 'SVG 矢量', exact: true }).click();
     assert(await page.getByRole('radio', { name: '仅选中对象', exact: true }).isChecked());
     await page.getByRole('radio', { name: '指定宽度', exact: true }).click();
@@ -139,11 +146,11 @@ const fixture = () => drawing('课程模块工作流', [
     await page.keyboard.press('Escape'); await ui.button('导出').click();
     assert.equal(await target.inputValue(), '800'); assert(await page.getByRole('radio', { name: 'PNG 位图' }).isChecked());
     await page.keyboard.press('Escape');
-    await page.reload(); await ui.canvas.waitFor(); await frameLayer().click(); await ui.button('导出容器').click();
+    await page.reload(); await ui.canvas.waitFor(); await ui.showLayers(); await frameLayer().click(); await ui.expand('容器成员'); await ui.button('导出容器').click();
     assert.equal(await target.inputValue(), '800');
-    await page.keyboard.press('Escape'); await ui.button('切换到暗色主题').click();
+    await page.keyboard.press('Escape'); await ui.action('切换到暗色主题');
     await page.setViewportSize({ width: 390, height: 844 });
-    await ui.button('属性面板').click();
+    await ui.action('属性面板'); await ui.expand('容器成员');
     await ui.button('导出容器').click();
     const dialog = page.getByRole('dialog', { name: '导出图像' });
     const dialogBox = await dialog.boundingBox();

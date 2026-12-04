@@ -49,7 +49,7 @@ const MapArtwork = memo(function MapArtwork({ elements }: { elements: CanvasElem
 });
 
 export function CanvasMiniMap({ elements, viewport, size, onPanningChange, background, grayscale }: MapProps) {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const [dragViewBox, setDragViewBox] = useState<string | null>(null);
   const pointer = useRef<number | null>(null);
   const mapId = useId();
@@ -103,22 +103,22 @@ export function CanvasMiniMap({ elements, viewport, size, onPanningChange, backg
 
   return (
     <div data-expanded={expanded}
-      className="pointer-events-auto relative h-8 w-8 max-w-full overflow-hidden rounded-lg border border-(--border) bg-(--surface) text-(--ink) shadow-sm transition-[width,height] duration-100 ease-out data-[expanded=true]:h-[104px] data-[expanded=true]:w-[164px] data-[expanded=true]:duration-150 motion-reduce:transition-none">
+      className="editor-minimap editor-surface pointer-events-auto relative h-10 w-10 max-w-full overflow-hidden text-(--ink) transition-[width,height] duration-100 ease-out data-[expanded=true]:h-[104px] data-[expanded=true]:w-[164px] data-[expanded=true]:duration-150 motion-reduce:transition-none">
       <svg id={mapId} viewBox={viewBox} role="group" aria-label="小地图，按方向键平移画布"
         tabIndex={expanded ? 0 : -1} aria-hidden={!expanded}
-        className={`absolute right-0 bottom-0 h-[102px] w-[162px] cursor-crosshair touch-none transition-opacity duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--primary) ${expanded ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
-        style={{ backgroundColor: background, filter: grayscale ? 'grayscale(1)' : undefined }}
+        className={`absolute right-0 bottom-0 h-[102px] w-[162px] cursor-crosshair touch-none transition-opacity duration-100 motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--canvas-accent) ${expanded ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+        style={{ backgroundColor: 'var(--canvas-surface, ' + background + ')' }}
         onKeyDown={panWithKeys}
         onPointerDown={startDrag}
         onPointerMove={event => { if (pointer.current === event.pointerId) panToPointer(event); }}
         onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
-        <MapArtwork elements={elements} />
-        <rect {...view} fill="var(--primary)" fillOpacity="0.09" stroke="var(--primary)" strokeWidth="1.5"
+        <g style={{ filter: grayscale ? 'grayscale(1)' : undefined }}><MapArtwork elements={elements} /></g>
+        <rect {...view} fill="var(--canvas-accent)" fillOpacity="0.09" stroke="var(--canvas-accent)" strokeWidth="1.5"
           vectorEffect="non-scaling-stroke" pointerEvents="none" />
       </svg>
       <button type="button" aria-expanded={expanded} aria-controls={mapId}
         aria-label={expanded ? '收起小地图' : '展开小地图'} title={expanded ? '收起小地图' : '展开小地图'}
-        className="absolute right-0 bottom-0 grid size-[30px] place-items-center rounded-tl-md bg-(--surface)/90 hover:text-(--primary) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--primary)"
+        className="absolute right-0 bottom-0 grid size-[38px] place-items-center rounded-tl-md bg-(--surface)/90 hover:text-(--primary) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--primary)"
         onClick={() => setExpanded(open => !open)}>
         {expanded ? <Minimize2 aria-hidden="true" size={14} /> : <MapIcon aria-hidden="true" size={15} />}
       </button>

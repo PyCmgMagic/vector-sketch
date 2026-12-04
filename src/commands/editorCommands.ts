@@ -1,4 +1,5 @@
 import { reorderSelection } from '../components/LayerPanel/layerOrder';
+import { fitCanvas } from '../components/Canvas/fitCanvas';
 import { openSelectionExport } from '../components/Overlays/ExportModal';
 import { isConnectableShape } from '../core/connectors/anchors';
 import { expandFrameSelection } from '../core/frames/membership';
@@ -113,9 +114,9 @@ export const editorCommands = [
     } },
   { id: 'fit-content', label: '适应全部内容', keywords: ['缩放', '全图', 'fit', 'zoom'], shortcut: 'Ctrl/⌘+0',
     isEnabled: (_state, context) => Boolean(context.getCanvasSize),
-    run: (state, context) => {
+    run: (_state, context) => {
       const size = context.getCanvasSize?.();
-      if (size && size.width > 0 && size.height > 0) state.zoomToFit(size.width, size.height);
+      if (size && size.width > 0 && size.height > 0) fitCanvas(size.width, size.height);
     } },
   { id: 'undo', label: '撤销', keywords: ['返回', 'undo'], shortcut: 'Ctrl/⌘+Z',
     isEnabled: state => state.history.past.length > 0 || state.history.pendingSnapshot !== null, run: state => state.undo() },

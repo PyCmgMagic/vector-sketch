@@ -1,5 +1,5 @@
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { DragEvent } from 'react';
+import type { CSSProperties, DragEvent } from 'react';
 import { roundCoord, screenToWorld } from '../../core/geometry/bounds';
 import { toGrayscaleDocument, toGrayscaleElement } from '../../core/io/grayscale';
 import { paint } from './paint';
@@ -7,6 +7,7 @@ import { createElement } from '../../core/model/factory';
 import type { CanvasElement } from '../../core/model/types';
 import { usePointerController } from '../../hooks/usePointerController';
 import { useEditorStore } from '../../store/useEditorStore';
+import { useAppearanceStore } from '../../store/useAppearanceStore';
 import { readStencil, stencilMime } from '../LayerPanel/stencils';
 import { AnchorsOverlay } from './AnchorsOverlay';
 import { CanvasMiniMap } from './CanvasMiniMap';
@@ -19,6 +20,7 @@ import { GuidesOverlay, MarqueeOverlay } from './GuidesOverlay';
 import { InlineTextEditor } from './InlineTextEditor';
 import { SelectionOverlay } from './SelectionOverlay';
 import { SearchHighlight } from '../Search/SearchHighlight';
+import { getCanvasOverlayColors } from './canvasOverlayColors';
 
 const ElementLayer = memo(function ElementLayer({ elements, zoom, editingId, markerPrefix, background }: {
   elements: CanvasElement[];
@@ -45,6 +47,15 @@ export function CanvasViewport() {
   const artwork = useMemo(() => grayscale ? toGrayscaleDocument(doc) : doc, [doc, grayscale]);
   const visibleDraft = draft && grayscale ? toGrayscaleElement(draft) : draft;
   const paperColor = artwork.canvas.background;
+  const accent = useAppearanceStore(state => state.accent);
+  const overlayStyle = useMemo(() => {
+    const colors = getCanvasOverlayColors(grayscale ? paint(paperColor) : paperColor, canvas.theme, accent, grayscale);
+    return {
+      '--canvas-accent': colors.accent,
+      '--canvas-surface': colors.surface,
+      '--canvas-guide': colors.guide,
+    } as CSSProperties;
+  }, [paperColor, canvas.theme, accent, grayscale]);
   const viewport = useEditorStore(s => s.viewport);
   const selectedIds = useEditorStore(s => s.selectedIds);
   const editingId = useEditorStore(s => s.editingElementId);
@@ -97,7 +108,7 @@ export function CanvasViewport() {
   }
 
   return (
-    <div ref={container} data-theme={canvas.theme} data-canvas-viewport=""
+    <div ref={container} data-theme={canvas.theme} data-canvas-viewport="" style={overlayStyle}
       onDragOver={event => {
         if (!event.dataTransfer.types.includes(stencilMime) && !event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
@@ -106,7 +117,7 @@ export function CanvasViewport() {
       onDrop={dropOnCanvas}
       className="canvas-no-select relative isolate h-full w-full overflow-hidden select-none bg-(--canvas)">
       <svg ref={svg} tabIndex={0} role="group" aria-label="矢量绘图画布" data-mode={mode}
-        className="block h-full w-full touch-none outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--primary)"
+        className="block h-full w-full touch-none outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--canvas-accent)"
         style={{ cursor, backgroundColor: grayscale ? undefined : canvas.background }} {...handlers}>
         {grayscale && <rect width="100%" height="100%" fill={paint(paperColor)} style={{ filter: 'grayscale(1)' }} pointerEvents="none" />}
         {!grayscale && canvas.gridEnabled && <>

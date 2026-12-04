@@ -53,7 +53,7 @@ function renderedScene(expected) {
   const assertScene = expected => page.waitForFunction(renderedScene, expected);
   try {
     await page.goto(process.argv[2] || 'http://127.0.0.1:5189'); await ui.canvas.waitFor();
-    await ui.load(fixture()); const original = await ui.save();
+    await ui.load(fixture()); const original = await ui.save(); await ui.showLayers();
     const originalScene = await scene();
     await layer('reference').click(); await ui.button('复制样式').click();
     assert.match(await page.getByRole('status', { name: '样式剪贴板' }).innerText(), /reference/);
@@ -110,9 +110,9 @@ function renderedScene(expected) {
     assert.deepEqual(withoutVisuals(find(transferred, 'fresh')), withoutVisuals(fresh.elements[0]));
     await ui.load({ ...transferred, name: '样式重开' });
     assert.deepEqual((await ui.save()).elements, transferred.elements);
-    await layer('fresh').click(); await ui.button('切换到暗色主题').click();
+    await layer('fresh').click(); await ui.action('切换到暗色主题');
     await page.setViewportSize({ width: 390, height: 844 });
-    await ui.button('属性面板').click();
+    await ui.action('属性面板');
     assert(await ui.button('复制样式').isVisible());
     assert(await ui.button('粘贴样式').isDisabled());
     await page.emulateMedia({ reducedMotion: 'reduce' });

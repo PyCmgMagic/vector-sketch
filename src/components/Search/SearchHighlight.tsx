@@ -16,5 +16,5 @@ export function SearchHighlight() {
   const gap = 7 / zoom;
   return <rect data-search-highlight={id} x={bounds.x - gap} y={bounds.y - gap}
     width={bounds.width + gap * 2} height={bounds.height + gap * 2} rx={3 / zoom}
-    fill="none" stroke="var(--primary)" strokeWidth={2 / zoom} strokeDasharray={`${4 / zoom} ${3 / zoom}`} pointerEvents="none" />;
+    fill="none" stroke="var(--canvas-accent)" strokeWidth={2 / zoom} strokeDasharray={`${4 / zoom} ${3 / zoom}`} pointerEvents="none" />;
 }

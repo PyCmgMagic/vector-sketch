@@ -3,17 +3,18 @@ import {
   AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart,
   AlignHorizontalSpaceBetween, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd,
   AlignVerticalJustifyStart, AlignVerticalSpaceBetween, Blocks, BoxSelect, ChevronRight,
-  CircleSlash, Group, LockKeyhole, Moon, PanelsTopLeft, Sun, Ungroup,
+  CircleSlash, Group, LockKeyhole, Moon, PanelsTopLeft, Sun, Ungroup, X,
 } from 'lucide-react';
 import { isConnectableShape } from '../../core/connectors/anchors';
 import type { CanvasElement, ColorPalette, ElementStyle } from '../../core/model/types';
 import { COLOR_PALETTES } from '../../presets/palettes';
 import { useEditorStore } from '../../store/useEditorStore';
 import { layerTypes } from '../LayerPanel/LayerRow';
-import { button, ColorField, row, Section, SelectField, Slider } from './Fields';
+import { button, ColorField, Disclosure, row, Section, SelectField, Slider } from './Fields';
 import { shapeLabel, TransformFields, TypeFields } from './ElementProperties';
 import { FrameProperties } from './FrameProperties';
 import { StyleClipboardActions } from './StyleClipboardActions';
+import { IconButton } from '../UI/IconButton';
 
 const backgrounds = [
   ['纯白', '#FFFFFF'], ['雾灰', '#F1F5F9'], ['米白', '#FFFBEB'], ['深蓝灰', '#111827'],
@@ -23,8 +24,8 @@ function Switch({ label, checked, onChange }: { label: string; checked: boolean;
   return <label className={row + ' cursor-pointer'}>{label}
     <span className="relative inline-flex">
       <input type="checkbox" role="switch" checked={checked} onChange={onChange} className="peer sr-only" />
-      <span aria-hidden="true" className="h-[18px] w-8 rounded-full bg-slate-400 peer-checked:bg-(--primary) peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-(--primary)" />
-      <span aria-hidden="true" className="pointer-events-none absolute top-[3px] left-[3px] size-3 rounded-full bg-white peer-checked:translate-x-[14px] motion-safe:transition-transform" />
+      <span aria-hidden="true" className="h-5 w-9 rounded-full bg-(--border) peer-checked:bg-(--primary) peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-(--primary)" />
+      <span aria-hidden="true" className="pointer-events-none absolute top-[3px] left-[3px] size-3.5 rounded-full bg-white shadow-sm peer-checked:translate-x-4 motion-safe:transition-transform" />
     </span>
   </label>;
 }
@@ -93,7 +94,7 @@ function AlignFields({ selected }: { selected: CanvasElement[] }) {
 
 function AppearanceFields({ selected }: { selected: CanvasElement[] }) {
   const update = useEditorStore(s => s.updateElements);
-  const vectors = selected.filter(el => el.type !== 'image');
+  const vectors = selected.filter(el => el.type !== 'image' && el.type !== 'text');
   const targets = (key: keyof ElementStyle) => key === 'opacity' || key === 'shadow' ? selected : vectors;
   function common<K extends keyof ElementStyle>(key: K): ElementStyle[K] | undefined {
     const elements = targets(key);
@@ -106,24 +107,37 @@ function AppearanceFields({ selected }: { selected: CanvasElement[] }) {
   const opacity = common('opacity');
   const editable = selected.filter(el => !el.locked);
   const shadowEnabled = (editable.length ? editable : selected).every(el => el.style.shadow === true);
+  const quickPalette = COLOR_PALETTES.find(palette => palette.id === 'radix-studio') ?? COLOR_PALETTES[0];
+  const strokeSwatches = [...new Set(['#303744', ...quickPalette.swatches.map(swatch => swatch.stroke)])];
+  const fillSwatches = [...new Set(['#FFFFFF', ...quickPalette.swatches.map(swatch => swatch.fill)])].filter(color => color !== 'none');
+  const selectionKey = selected.map(element => element.id).join(':');
+  const advanced = <>
+    <Slider label="不透明度" min={0} max={100} unit="%" value={opacity === undefined ? undefined : Math.round(opacity * 100)}
+      onChange={v => apply('opacity', v / 100)} />
+    <Switch label="柔和投影" checked={shadowEnabled} onChange={() => apply('shadow', !shadowEnabled)} />
+  </>;
+  if (!vectors.length) return <Disclosure title="更多外观">{advanced}</Disclosure>;
   return <Section title="外观样式">
     {vectors.length > 0 && <>
-      <ColorField label="描边色" value={common('stroke')} onChange={color => apply('stroke', color)} />
-      <div className={row}>
-        <ColorField label="填充色" value={common('fill')} onChange={color => apply('fill', color)} />
+      <ColorField key={selectionKey + ':stroke'} label="描边色" value={common('stroke')} onChange={color => apply('stroke', color)} swatches={strokeSwatches} />
+      <div className="flex items-start gap-2">
+        <ColorField key={selectionKey + ':fill'} label="填充色" value={common('fill')} onChange={color => apply('fill', color)} swatches={fillSwatches} />
         <button type="button" className={button} title="无填充" aria-label="无填充" aria-pressed={common('fill') === 'none'}
           onClick={() => apply('fill', 'none')}><CircleSlash size={13} /></button>
       </div>
       <Slider label="线宽" min={1} max={16} unit=" px" value={common('strokeWidth')} onChange={v => apply('strokeWidth', v)} />
       <div role="group" aria-label="线型" className="grid grid-cols-3 gap-1">
         {([['solid', '实线'], ['dashed', '虚线'], ['dotted', '点线']] as const).map(([dash, name]) =>
-          <button type="button" key={dash} className={button} aria-pressed={common('strokeDash') === dash}
-            onClick={() => apply('strokeDash', dash)}>{name}</button>)}
+          <button type="button" key={dash} className={button} aria-label={name} title={name} aria-pressed={common('strokeDash') === dash}
+            onClick={() => apply('strokeDash', dash)}>
+            <svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true" focusable="false">
+              <path d="M3 8H31" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+                strokeDasharray={dash === 'dashed' ? '6 5' : dash === 'dotted' ? '1 5' : undefined} />
+            </svg>
+          </button>)}
       </div>
     </>}
-    <Slider label="不透明度" min={0} max={100} unit="%" value={opacity === undefined ? undefined : Math.round(opacity * 100)}
-      onChange={v => apply('opacity', v / 100)} />
-    <Switch label="柔和投影" checked={shadowEnabled} onChange={() => apply('shadow', !shadowEnabled)} />
+    <Disclosure compact title="更多外观">{advanced}</Disclosure>
   </Section>;
 }
 
@@ -141,23 +155,31 @@ function PaletteFields({ selected }: { selected: CanvasElement[] }) {
       return { ...el, style };
     });
   }
-  return <Section title="配色预设">
-    {COLOR_PALETTES.map(palette => <div className={row} key={palette.id} role="group" aria-label={palette.name}>
-      <span className="text-[11px]" title={palette.description}>{palette.name.split('（')[0]}</span>
-      <div className="flex gap-1">
+  return <Disclosure title="配色预设">
+    {COLOR_PALETTES.map(palette => <div className="space-y-2" key={palette.id} role="group" aria-label={palette.name}>
+      <span className="text-[11px] text-(--muted)" title={palette.description}>{palette.name.split('（')[0]}</span>
+      <div className="grid grid-cols-4 gap-2">
         {palette.swatches.map(swatch => <button type="button" key={swatch.name} title={swatch.name}
           aria-label={palette.name.split('（')[0] + ' · ' + swatch.name}
-          className="grid size-6 place-items-center rounded border hover:opacity-75"
+          className="grid h-8 min-w-0 place-items-center rounded-lg border border-(--border) outline-none outline-offset-2 hover:outline hover:outline-1 hover:outline-(--muted) focus-visible:outline-2 focus-visible:outline-(--primary)"
           style={{ backgroundColor: swatch.fill === 'none' ? 'transparent' : swatch.fill, borderColor: swatch.stroke }}
           onClick={() => apply(swatch)}>
-          <span className="size-2 rounded-full" style={{ backgroundColor: swatch.stroke }} />
+          <svg width="30" height="20" viewBox="0 0 30 20" aria-hidden="true" focusable="false">
+            <rect x="3" y="3" width="24" height="14" rx="3" fill="none" stroke={swatch.stroke} strokeWidth="1.5" />
+            <path d="M10 10H20" stroke={swatch.textColor} strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
         </button>)}
       </div>
     </div>)}
-  </Section>;
+  </Disclosure>;
 }
 
-export function InspectorPanel() {
+interface InspectorPanelProps {
+  canvasSettings?: boolean;
+  onClose?: () => void;
+}
+
+export function InspectorPanel({ canvasSettings = false, onClose }: InspectorPanelProps) {
   const open = useEditorStore(s => s.rightPanelOpen);
   const theme = useEditorStore(s => s.document.canvas.theme);
   const elements = useEditorStore(s => s.document.elements);
@@ -166,27 +188,29 @@ export function InspectorPanel() {
     const ids = new Set(selectedIds);
     return elements.filter(el => ids.has(el.id));
   }, [elements, selectedIds]);
-  if (!open) return null;
+  if (!open || (!selected.length && !canvasSettings)) return null;
   const single = selected.length === 1 ? selected[0] : undefined;
   const locked = selected.length > 0 && selected.every(el => el.locked);
   const Icon = !selected.length ? PanelsTopLeft : single ? layerTypes[single.type].icon : BoxSelect;
-  return <aside data-theme={theme} aria-label="属性检视器"
-    className="flex h-full min-h-0 w-[268px] max-w-full shrink-0 flex-col border-l border-(--border) bg-(--chrome) text-xs text-(--ink) [&_button[aria-pressed=true]:not([style])]:border-(--primary) [&_button[aria-pressed=true]:not([style])]:text-(--primary) [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-1 [&_:focus-visible]:outline-(--primary)">
-    <div className="flex min-h-11 shrink-0 items-center gap-2 border-b border-(--border) px-3.5">
-      <Icon size={15} className="shrink-0 opacity-75" />
-      <h2 className="truncate font-semibold">{single?.name ?? (selected.length ? '已选 ' + selected.length + ' 个元素' : '画布属性')}</h2>
-      {locked && <span className="ml-auto flex shrink-0 items-center gap-1 opacity-75"><LockKeyhole size={12} />已锁定</span>}
+  return <aside data-theme={theme} data-inspector-mode={selected.length ? 'object' : 'canvas'} aria-label="属性检视器"
+    className="editor-inspector editor-surface flex min-h-0 flex-col overflow-hidden text-xs text-(--ink) [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-1 [&_:focus-visible]:outline-(--primary)">
+    <div className="flex min-h-11 shrink-0 items-center gap-1.5 border-b border-(--border) px-3">
+      <Icon size={14} aria-hidden="true" className="shrink-0 text-(--muted)" />
+      <h2 className="min-w-0 flex-1 truncate font-medium" title={single?.name}>{single?.name ?? (selected.length ? '已选 ' + selected.length + ' 个元素' : '画布属性')}</h2>
+      {locked && <span title="已锁定" className="shrink-0 text-(--muted)"><LockKeyhole size={12} aria-hidden="true" /><span className="sr-only">已锁定</span></span>}
+      <StyleClipboardActions />
+      <IconButton label="关闭属性面板" icon={X} onClick={onClose ?? (() => useEditorStore.getState().setPanelOpen('right', false))} />
     </div>
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      {selected.length > 0 && <FrameProperties selected={selected} />}
-      <StyleClipboardActions />
       {!selected.length ? <CanvasFields /> : <fieldset className="min-w-0 disabled:opacity-65" disabled={locked}>
         {selected.length >= 2 && <AlignFields selected={selected} />}
-        {single && <TransformFields key={'transform-' + single.id} element={single} />}
+        {single && (single.type === 'text' || single.type === 'image') && <TypeFields key={'type-' + single.id} element={single} />}
         <AppearanceFields selected={selected} />
-        {single && <TypeFields key={'type-' + single.id} element={single} />}
+        {single && single.type !== 'text' && single.type !== 'image' && <TypeFields key={'type-' + single.id} element={single} />}
+        {single && <TransformFields key={'transform-' + single.id} element={single} />}
         <PaletteFields selected={selected} />
       </fieldset>}
+      {selected.length > 0 && <FrameProperties selected={selected} />}
     </div>
   </aside>;
 }

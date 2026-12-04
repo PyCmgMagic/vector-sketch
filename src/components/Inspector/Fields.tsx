@@ -4,8 +4,8 @@ import { roundCoord } from '../../core/geometry/bounds';
 import type { DocumentSnapshot } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
 
-export const control = 'h-8 min-w-0 rounded-md border border-(--border) bg-(--surface) px-2 text-xs';
-export const button = control + ' inline-flex items-center justify-center gap-1.5 hover:border-(--primary) disabled:opacity-40 disabled:hover:border-(--border)';
+export const control = 'h-8 min-w-0 rounded-lg border border-transparent bg-(--control) px-2.5 text-xs text-(--ink) outline-none focus-visible:border-(--primary) focus-visible:ring-2 focus-visible:ring-(--primary-soft)';
+export const button = control + ' inline-flex items-center justify-center gap-1.5 transition-colors hover:bg-(--hover) disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-(--primary-soft) aria-pressed:text-(--primary) motion-reduce:transition-none';
 export const row = 'flex min-h-8 items-center justify-between gap-2';
 
 export function SelectField(props: ComponentProps<'select'>) {
@@ -16,10 +16,26 @@ export function SelectField(props: ComponentProps<'select'>) {
 }
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="space-y-3 border-b border-(--border) px-3.5 py-3.5">
-    <h3 className="text-xs font-semibold">{title}</h3>
+  return <section className="space-y-3 px-4 py-3.5">
+    <h3 className="text-[11px] font-medium text-(--muted)">{title}</h3>
     {children}
   </section>;
+}
+
+export function Disclosure({ title, children, compact = false, defaultOpen = false }: {
+  title: string; children: ReactNode; compact?: boolean; defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return <details open={open} onToggle={event => setOpen(event.currentTarget.open)}
+    className={compact ? '' : 'border-t border-(--border)/70'}>
+    <summary aria-label={title} onKeyDown={event => {
+      if (['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) event.stopPropagation();
+    }}
+      className={`flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-medium text-(--muted) outline-none hover:text-(--ink) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--primary) [&::-webkit-details-marker]:hidden ${compact ? 'min-h-7 rounded-md' : 'min-h-11 px-4'}`}>
+      {title}<ChevronDown size={13} aria-hidden="true" className={'shrink-0' + (open ? ' rotate-180' : '')} />
+    </summary>
+    <div className={compact ? 'space-y-3 pt-2' : 'space-y-3 px-4 pb-4'}>{children}</div>
+  </details>;
 }
 
 export function NumberField({ label, value, onCommit, min, unit, integer = false }: {
@@ -27,9 +43,9 @@ export function NumberField({ label, value, onCommit, min, unit, integer = false
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   return <label className={control + ' flex items-center gap-1.5 focus-within:border-(--primary)'}>
-    <span className="shrink-0 opacity-75">{label}</span>
+    <span className="shrink-0 text-(--muted)">{label}</span>
     <input type="number" step="any" min={min} value={draft ?? (integer ? roundCoord(value) : value)}
-      className="w-full min-w-0 text-right font-mono tabular-nums" aria-label={label}
+      className="w-full min-w-0 bg-transparent text-right font-mono tabular-nums outline-none" aria-label={label}
       onChange={e => setDraft(e.target.value)}
       onKeyDown={e => {
         if (e.nativeEvent.isComposing) return;
@@ -52,21 +68,51 @@ export function NumberField({ label, value, onCommit, min, unit, integer = false
   </label>;
 }
 
-export function ColorField({ label, value, onChange }: {
-  label: string; value?: string; onChange: (value: string) => void;
+export function ColorField({ label, value, onChange, swatches }: {
+  label: string; value?: string; onChange: (value: string) => void; swatches?: readonly string[];
 }) {
-  const hex = value?.match(/^#([a-f\d]{3}|[a-f\d]{6})$/i)?.[1];
-  const picker = hex?.length === 3 ? '#' + [...hex].map(c => c + c).join('') : '#' + (hex ?? '000000');
-  return <label className="flex min-w-0 flex-1 items-center justify-between gap-2">
-    <span>{label}</span>
-    <span className={control + ' relative flex items-center gap-2 focus-within:outline-2 focus-within:outline-(--primary)'}>
-      <span className="size-3.5 rounded-sm border border-(--border)" style={{ backgroundColor: value === 'none' ? 'transparent' : value }} />
-      <span className="max-w-20 truncate font-mono text-[11px]">{value === 'none' ? '无填充' : value ?? '混合'}</span>
-      <input type="color" aria-label={label} title={label} value={picker}
-        onChange={e => onChange(e.target.value)}
-        className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-    </span>
-  </label>;
+  const [draft, setDraft] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
+  const hex = value?.match(/^#([a-f\d]{3,4}|[a-f\d]{6}|[a-f\d]{8})$/i)?.[1];
+  const picker = hex && hex.length <= 4 ? '#' + [...hex.slice(0, 3)].map(c => c + c).join('') : '#' + (hex?.slice(0, 6) ?? '000000');
+  function commit() {
+    const candidate = draft?.trim();
+    if (draft === null) return;
+    if (candidate && /^#?([a-f\d]{3,4}|[a-f\d]{6}|[a-f\d]{8})$/i.test(candidate)) {
+      const digits = candidate.replace(/^#/, '');
+      const next = '#' + (digits.length <= 4 ? [...digits].map(char => char + char).join('') : digits).toUpperCase();
+      if (next !== value?.toUpperCase()) onChange(next);
+      setDraft(null); setInvalid(false);
+    } else setInvalid(true);
+  }
+  return <div className="min-w-0 flex-1 space-y-2">
+    <div className="flex min-w-0 items-center justify-between gap-2">
+      <span>{label}</span>
+      <span className={control + ' flex w-[120px] items-center gap-2 px-2 focus-within:border-(--primary)'}>
+        <label className="relative size-6 shrink-0 cursor-pointer overflow-hidden rounded border border-(--border)"
+          style={{ backgroundColor: value === 'none' ? 'transparent' : value }}>
+          {value === 'none' && <span aria-hidden="true" className="absolute top-1/2 -left-1 h-px w-6 -rotate-45 bg-(--muted)" />}
+          <input type="color" aria-label={label} title={label} value={picker}
+            onChange={e => { setDraft(null); setInvalid(false); onChange(e.target.value); }} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+        </label>
+        <input type="text" aria-label={label + '数值'} aria-invalid={invalid} spellCheck={false} value={draft ?? (value === 'none' ? '无填充' : value ?? '混合')}
+          className="w-full min-w-0 bg-transparent font-mono text-[11px] uppercase outline-none"
+          onFocus={event => event.currentTarget.select()} onChange={event => { setDraft(event.target.value); setInvalid(false); }} onBlur={commit}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === 'Enter') event.currentTarget.blur();
+            if (event.key === 'Escape') { event.stopPropagation(); setDraft(null); setInvalid(false); }
+          }} />
+      </span>
+    </div>
+    {invalid && <span role="alert" className="block text-[11px] text-red-600 dark:text-red-400">请输入颜色，如 #336699</span>}
+    {swatches && <div role="group" aria-label={label + '常用颜色'} className="flex gap-1.5">
+      {swatches.map(color => <button key={color} type="button" aria-label={`${label} ${color}`}
+        aria-pressed={value?.toUpperCase() === color.toUpperCase()} title={color}
+        className="h-6 min-w-0 flex-1 rounded-md border border-(--border) outline-none outline-offset-2 hover:outline hover:outline-1 hover:outline-(--muted) focus-visible:outline-2 focus-visible:outline-(--primary) aria-pressed:outline-2 aria-pressed:outline-(--primary)"
+        style={{ backgroundColor: color }} onClick={() => { setDraft(null); setInvalid(false); onChange(color); }} />)}
+    </div>}
+  </div>;
 }
 
 // Keep a continuous edit in one undo step, even if selection changes before blur.

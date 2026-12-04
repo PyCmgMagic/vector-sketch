@@ -265,7 +265,7 @@ function ExportForm() {
           <Clipboard size={16} aria-hidden="true" />复制到剪贴板
         </button>
         <button type="button" disabled={busy || preparing || blocked} onClick={() => void handleExport('download')}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--primary) disabled:opacity-60">
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-(--primary) px-4 py-2 text-sm font-semibold text-(--on-primary) hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--primary) disabled:opacity-60">
           {preparing ? <LoaderCircle size={16} className="motion-safe:animate-spin" aria-hidden="true" />
             : <Download size={16} aria-hidden="true" />}
           {preparing ? '正在生成 PNG' : `下载 ${formatLabel}`}

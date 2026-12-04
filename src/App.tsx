@@ -1,5 +1,6 @@
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { CanvasViewport } from './components/Canvas/CanvasViewport';
+import { fitCanvas } from './components/Canvas/fitCanvas';
 import { insertImageFiles } from './components/Canvas/imageImport';
 import { CommandPalette } from './components/Commands/CommandPalette';
 import { InspectorPanel } from './components/Inspector/InspectorPanel';
@@ -16,6 +17,7 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useEditorStore } from './store/useEditorStore';
 import { useCommandPaletteStore } from './store/useCommandPaletteStore';
 import { openSceneSearch } from './store/useSceneSearchStore';
+import { useAppearanceStore } from './store/useAppearanceStore';
 
 const compactScreen = '(max-width: 767px)';
 
@@ -42,11 +44,16 @@ function DraftSaveNotice() {
 export default function App() {
   const mermaidOpen = useEditorStore(s => s.mermaidModalOpen);
   const theme = useEditorStore(s => s.document.canvas.theme);
+  const selectedCount = useEditorStore(s => s.selectedIds.length);
+  const inspectorEnabled = useEditorStore(s => s.rightPanelOpen);
+  const accent = useAppearanceStore(s => s.accent);
   const fileInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const imageTarget = useRef<number>(0);
   const viewport = useRef<HTMLElement>(null);
   const commandButton = useRef<HTMLButtonElement>(null);
+  const [canvasSettings, setCanvasSettings] = useState(false);
+  useLayoutEffect(() => { document.documentElement.dataset.accent = accent; }, [accent]);
   const toggleCommands = useCallback(() => {
     useEditorStore.getState().setContextMenu(null);
     if (commandButton.current) useCommandPaletteStore.getState().toggle(commandButton.current);
@@ -68,7 +75,7 @@ export default function App() {
       state.setPanelOpen('right', false);
     }
     const { width, height } = getCanvasSize();
-    if (width && height) state.zoomToFit(width, height);
+    if (width && height) fitCanvas(width, height);
   }, [getCanvasSize]);
   useKeyboardShortcuts({ onOpen: openFile, onSave: saveLocalDocument, getCanvasSize });
 
@@ -92,7 +99,7 @@ export default function App() {
 
   useLayoutEffect(() => {
     const query = window.matchMedia(compactScreen);
-    let desktopPanels = { left: true, right: true };
+    let desktopPanels = { left: false, right: true };
     function syncPanels() {
       const state = useEditorStore.getState();
       if (query.matches) desktopPanels = { left: state.leftPanelOpen, right: state.rightPanelOpen };
@@ -117,7 +124,10 @@ export default function App() {
 
   function togglePanel(side: 'left' | 'right') {
     const state = useEditorStore.getState();
-    const open = !(side === 'left' ? state.leftPanelOpen : state.rightPanelOpen);
+    const visible = side === 'left' ? state.leftPanelOpen
+      : state.rightPanelOpen && (state.selectedIds.length > 0 || canvasSettings);
+    const open = !visible;
+    if (side === 'right') setCanvasSettings(open && state.selectedIds.length === 0);
     if (open && window.matchMedia(compactScreen).matches) {
       state.setPanelOpen(side === 'left' ? 'right' : 'left', false);
     }
@@ -125,16 +135,21 @@ export default function App() {
   }
 
   return (
-    <div data-theme={theme} className="flex h-dvh flex-col overflow-hidden bg-(--chrome) text-(--ink)">
+    <div data-theme={theme} className="editor-app relative h-dvh overflow-hidden bg-(--chrome) text-(--ink)">
       <TopToolbar onRequestOpenFile={openFile} onRequestSaveFile={saveLocalDocument} onInsertImage={openImages}
-        onTogglePanel={togglePanel} onToggleCommands={toggleCommands} commandButtonRef={commandButton} />
-      <div className="editor-workspace relative flex min-h-0 flex-1">
+        onTogglePanel={togglePanel} onToggleCommands={toggleCommands} commandButtonRef={commandButton}
+        rightPanelVisible={inspectorEnabled && (selectedCount > 0 || canvasSettings)} />
+      <div className="editor-workspace absolute inset-0">
         <LayerPanel />
-        <main ref={viewport} aria-label="绘图工作区" className="relative min-w-0 flex-1">
+        <main ref={viewport} aria-label="绘图工作区" className="absolute inset-0 min-w-0">
           <CanvasViewport />
           <DraftSaveNotice />
         </main>
-        <InspectorPanel />
+        <InspectorPanel canvasSettings={canvasSettings} onClose={() => {
+          setCanvasSettings(false);
+          useEditorStore.getState().setPanelOpen('right', false);
+          viewport.current?.querySelector<SVGSVGElement>('[aria-label="矢量绘图画布"]')?.focus();
+        }} />
       </div>
       <input ref={fileInput} type="file" hidden accept=".vdraft.json,.json" aria-label="打开绘图文档"
         onChange={event => {

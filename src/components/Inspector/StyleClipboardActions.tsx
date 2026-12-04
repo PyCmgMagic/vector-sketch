@@ -1,23 +1,28 @@
-import { ClipboardPaste, Copy } from 'lucide-react';
+import { Check, ClipboardPaste, Copy } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useEditorStore } from '../../store/useEditorStore';
 import { canCopyStyle, canPasteStyle, copySelectedStyle, pasteSelectedStyle, useStyleClipboardStore } from '../../store/useStyleClipboardStore';
-import { button, Section } from './Fields';
+import { IconButton } from '../UI/IconButton';
 
 export function StyleClipboardActions() {
   const state = useEditorStore(useShallow(current => ({ document: current.document, selectedIds: current.selectedIds })));
   const snapshot = useStyleClipboardStore(current => current.snapshot);
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => { clearTimeout(timer.current); }, []);
+  function copy() {
+    if (!copySelectedStyle()) return;
+    clearTimeout(timer.current);
+    setCopied(true);
+    timer.current = setTimeout(() => setCopied(false), 1500);
+  }
   if (!state.selectedIds.length) return null;
-  return <Section title="样式复用">
-    <div className="grid grid-cols-2 gap-2">
-      <button type="button" className={button} disabled={!canCopyStyle(state)} onClick={copySelectedStyle}>
-        <Copy size={14} aria-hidden="true" />复制样式
-      </button>
-      <button type="button" className={button} disabled={!canPasteStyle(state, snapshot)} onClick={pasteSelectedStyle}>
-        <ClipboardPaste size={14} aria-hidden="true" />粘贴样式
-      </button>
-    </div>
-    <p role="status" aria-label="样式剪贴板" className={snapshot ? 'truncate text-xs opacity-75' : 'sr-only'}
-      title={snapshot ? `已复制：${snapshot.sourceName}` : undefined}>{snapshot ? `已复制：${snapshot.sourceName}` : ''}</p>
-  </Section>;
+  return <div role="group" aria-label="样式复用" className="flex shrink-0 items-center gap-0.5">
+    <IconButton label="复制样式" icon={copied ? Check : Copy} shortcut="Ctrl/⌘+Alt+C"
+      disabled={!canCopyStyle(state)} onClick={copy} className={copied ? 'text-(--primary)' : ''} />
+    <IconButton label="粘贴样式" icon={ClipboardPaste} shortcut="Ctrl/⌘+Alt+V"
+      disabled={!canPasteStyle(state, snapshot)} onClick={pasteSelectedStyle} />
+    <span role="status" aria-label="样式剪贴板" className="sr-only">{snapshot ? `已复制：${snapshot.sourceName}` : ''}</span>
+  </div>;
 }

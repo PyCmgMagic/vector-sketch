@@ -59,7 +59,7 @@ const fixture = () => drawing('查找与编辑', [
     await query.focus(); await query.press('Escape');
     assert.equal(await page.locator('[data-search-highlight]').count(), 0);
     assert(await ui.canvas.evaluate(el => el === document.activeElement));
-    await ui.button('切换到暗色主题').click(); await page.setViewportSize({ width: 390, height: 844 });
+    await ui.action('切换到暗色主题'); await page.setViewportSize({ width: 390, height: 844 });
     await ui.focusCanvas(); await page.keyboard.press('Control+f');
     assert.equal(await query.inputValue(), '支付');
     await ui.button('定位 other').click();

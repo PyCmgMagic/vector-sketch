@@ -4,59 +4,347 @@
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --chrome: #f8fafc;
+  --chrome: #f9f9f9;
   --surface: #ffffff;
-  --border: #e2e8f0;
+  --surface-raised: #fcfcfc;
+  --control: #f0f0f0;
+  --hover: #e8e8e8;
+  --border: #e0e0e0;
   --canvas: #ffffff;
-  --dot: #cbd5e1;
-  --primary: #2563eb;
-  --guide: #ec4899;
-  --anchor: #10b981;
-  --ink: #0f172a;
+  --dot: #d9d9d9;
+  --primary: #5b5bd6;
+  --primary-soft: #f0f1fe;
+  --primary-ink: #5753c6;
+  --on-primary: #ffffff;
+  --guide: #953ea3;
+  --anchor: #5b5bd6;
+  --ink: #202020;
+  --muted: #646464;
+  --tooltip: #202020;
+  --tooltip-ink: #ffffff;
+  --shadow-panel: 0 1px 2px #0000000a, 0 8px 28px #0000000d;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --chrome: #0f172a;
-  --surface: #1e293b;
-  --border: #334155;
-  --canvas: #111827;
-  --dot: #334155;
-  --primary: #60a5fa;
-  --guide: #f472b6;
-  --anchor: #34d399;
-  --ink: #f8fafc;
+  --chrome: #111111;
+  --surface: #191919;
+  --surface-raised: #222222;
+  --control: #222222;
+  --hover: #2a2a2a;
+  --border: #3a3a3a;
+  --canvas: #111111;
+  --dot: #606060;
+  --primary: #b1a9ff;
+  --primary-soft: #202248;
+  --primary-ink: #b1a9ff;
+  --on-primary: #272962;
+  --guide: #d990af;
+  --anchor: #b1a9ff;
+  --ink: #eeeeee;
+  --muted: #b4b4b4;
+  --tooltip: #eeeeee;
+  --tooltip-ink: #202020;
+  --shadow-panel: 0 1px 2px #00000026, 0 8px 28px #00000029;
+}
+
+/* Keep these semantic pairs aligned with presets/interfacePalettes.ts. The root
+   attribute also reaches body portals without mixing appearance into documents. */
+:root[data-accent="blue"] [data-theme="light"] {
+  --primary: #0d74ce; --primary-soft: #e6f4fe; --primary-ink: #113264; --on-primary: #ffffff;
+}
+:root[data-accent="blue"] [data-theme="dark"] {
+  --primary: #70b8ff; --primary-soft: #0d2847; --primary-ink: #70b8ff; --on-primary: #113264;
+}
+:root[data-accent="plum"] [data-theme="light"] {
+  --primary: #953ea3; --primary-soft: #fbebfb; --primary-ink: #953ea3; --on-primary: #ffffff;
+}
+:root[data-accent="plum"] [data-theme="dark"] {
+  --primary: #e796f3; --primary-soft: #351a35; --primary-ink: #e796f3; --on-primary: #53195d;
+}
+:root[data-accent="ruby"] [data-theme="light"] {
+  --primary: #ca244d; --primary-soft: #feeaed; --primary-ink: #ca244d; --on-primary: #ffffff;
+}
+:root[data-accent="ruby"] [data-theme="dark"] {
+  --primary: #ff949d; --primary-soft: #3a141e; --primary-ink: #ff949d; --on-primary: #64172b;
+}
+:root[data-accent="amber"] [data-theme="light"] {
+  --primary: #ab6400; --primary-soft: #fff7c2; --primary-ink: #4f3422; --on-primary: #ffffff;
+}
+:root[data-accent="amber"] [data-theme="dark"] {
+  --primary: #ffca16; --primary-soft: #302008; --primary-ink: #ffca16; --on-primary: #4f3422;
+}
+:root[data-accent="gray"] [data-theme="light"] {
+  --primary: #202020; --primary-soft: #f0f0f0; --primary-ink: #202020; --on-primary: #ffffff;
+}
+:root[data-accent="gray"] [data-theme="dark"] {
+  --primary: #eeeeee; --primary-soft: #2a2a2a; --primary-ink: #eeeeee; --on-primary: #202020;
 }
 
 body {
   margin: 0;
-  font-family: system-ui, "Microsoft YaHei", sans-serif;
+  font-family: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.editor-app {
+  position: relative;
+  isolation: isolate;
+}
+
+.editor-workspace {
+  position: absolute;
+  inset: 0;
+}
+
+.editor-workspace > main {
+  position: absolute;
+  inset: 0;
+}
+
+.editor-surface {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-panel);
+}
+
+.editor-divider {
+  width: 1px;
+  height: 20px;
+  flex: 0 0 1px;
+  margin: 0 3px;
+  background: var(--border);
+}
+
+.icon-button {
+  position: relative;
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.tool-button {
+  width: 36px;
+  height: 36px;
+}
+
+.icon-button:hover:not(:disabled) { background: var(--hover); }
+.icon-button:active:not(:disabled) { background: var(--primary-soft); }
+.icon-button[aria-pressed="true"],
+.icon-button[aria-expanded="true"] {
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+.icon-button:disabled { opacity: 0.35; cursor: default; }
+
+.icon-button:focus-visible,
+.editor-export-button:focus-visible,
+.editor-document-title:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.editor-tooltip {
+  position: fixed;
+  z-index: 100;
+  display: flex;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  align-items: center;
+  gap: 12px;
+  border-radius: 6px;
+  padding: 7px 10px;
+  background: var(--tooltip);
+  color: var(--tooltip-ink);
+  font-size: 12px;
+  line-height: 18px;
+  pointer-events: none;
+}
+.editor-tooltip kbd {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  opacity: 0.75;
 }
 
 .editor-tools {
+  position: absolute;
+  inset: 16px 16px auto;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  pointer-events: none;
+}
+
+.editor-document-island,
+.editor-drawing-island,
+.editor-actions-island,
+.editor-history-island,
+.editor-view-island {
   display: flex;
-  min-height: 3rem;
-  flex-wrap: wrap;
+  width: max-content;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.25rem 0.5rem;
-  padding: 0.25rem 0.5rem;
+  gap: 2px;
+  padding: 4px;
+  pointer-events: auto;
+}
+.editor-document-island { justify-self: start; min-width: 0; max-width: 100%; }
+.editor-drawing-island { justify-self: center; }
+.editor-actions-island { justify-self: end; }
+.editor-document-title {
+  width: 146px;
+  min-width: 0;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.editor-document-title:hover { background: var(--control); }
+.editor-document-title:focus { background: var(--control); }
+.editor-export-button {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 7px;
+  padding: 0 12px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.editor-export-button:hover { filter: brightness(0.94); }
+
+.editor-inspector,
+.editor-layers {
+  position: absolute;
+  top: 80px;
+  z-index: 20;
+  width: 248px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 160px);
+  overflow: hidden;
+}
+.editor-inspector { right: 16px; }
+.editor-layers { left: 16px; height: calc(100% - 160px); }
+
+.editor-statusbar {
+  position: absolute;
+  inset: auto 16px 16px;
+  z-index: 15;
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  pointer-events: none;
+}
+.editor-statusbar > * { pointer-events: auto; }
+
+[data-editor-popover] { box-shadow: var(--shadow-panel); }
+.editor-mobile-menu-item { display: none; }
+
+.appearance-option {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.appearance-option-preview {
+  display: flex;
+  min-height: 50px;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+.appearance-option:has(input:checked) { border-color: var(--primary); }
+.appearance-option:hover { box-shadow: inset 0 0 0 1px var(--border); }
+.appearance-option:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+@media (max-width: 959px) {
+  .editor-selection-status { display: none; }
+  .editor-tools { grid-template-columns: minmax(0, 1fr) auto; }
+  .editor-drawing-island {
+    position: fixed;
+    inset: auto auto max(16px, env(safe-area-inset-bottom)) 50%;
+    transform: translateX(-50%);
+    max-width: calc(100vw - 32px);
+  }
+  .editor-statusbar { bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .editor-inspector,
+  .editor-layers { max-height: calc(100% - 216px); }
+  .editor-layers { height: calc(100% - 216px); }
 }
 
 @media (max-width: 767px) {
-  .editor-tools {
-    justify-content: center;
-    max-height: 40dvh;
-    overflow: auto;
+  .editor-mobile-menu-item { display: block; }
+  .editor-desktop-action,
+  .editor-desktop-tool,
+  .editor-view-secondary { display: none; }
+  .editor-tools { inset: max(12px, env(safe-area-inset-top)) 12px auto; gap: 8px; }
+  .editor-document-title { width: 120px; font-size: 13px; }
+  .editor-inspector,
+  .editor-layers {
+    top: 72px;
+    width: min(280px, calc(100% - 24px));
+    max-width: calc(100% - 24px);
+    max-height: calc(100% - 216px - env(safe-area-inset-bottom));
   }
-  .editor-workspace > aside {
-    position: absolute;
-    z-index: 2;
-    max-width: calc(100% - 3rem);
-    box-shadow: 0 3px 14px #0002;
+  .editor-inspector { right: 12px; }
+  .editor-layers { left: 12px; }
+  .editor-statusbar { right: 12px; left: 12px; gap: 6px; }
+  .editor-drawing-island { gap: 0; max-width: calc(100vw - 24px); }
+  .editor-actions-island { gap: 0; }
+  .editor-export-button { width: 44px; padding: 0; }
+  .editor-export-button > span { display: none; }
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .icon-button,
+  .tool-button,
+  .editor-export-button { min-width: 44px; height: 44px; }
+  .editor-document-title { height: 44px; }
+  .editor-document-island,
+  .editor-actions-island { padding: 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-button { transition: none; }
+}
+
+@media (max-width: 389px) {
+  .editor-document-title { width: 88px; }
+  .editor-tools { gap: 4px; }
+  .editor-drawing-island {
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: none;
   }
-  .editor-workspace > aside:first-child { left: 0; }
-  .editor-workspace > aside:last-child { right: 0; }
+  .editor-drawing-island::-webkit-scrollbar { display: none; }
 }
 
 .canvas-no-select {

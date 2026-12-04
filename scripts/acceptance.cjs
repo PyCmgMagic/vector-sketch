@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { clickEditorAction, showLayers } = require('./browser/helpers.cjs');
 // npm exec puts Playwright's temporary node_modules/.bin on PATH.
 const pathDirs = (process.env.PATH ?? '')
   .split(path.delimiter)
@@ -32,6 +33,76 @@ function allWithinViewport(nodes) {
       rect.bottom <= viewport.bottom + 1
     );
   });
+}
+async function verifyToolbarMenus(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    const page = await context.newPage();
+    await page.goto(url);
+    const button = name => page.getByRole('button', { name, exact: true });
+    const documentMenu = page.getByRole('menu', { name: '文档菜单', exact: true });
+    const focused = locator => locator.evaluate(node => node === document.activeElement);
+    const trigger = button('文档菜单');
+    await trigger.focus(); await page.keyboard.press('ArrowDown');
+    await documentMenu.waitFor();
+    assert(await focused(documentMenu.getByRole('menuitem', { name: '新建文档', exact: true })));
+    await page.keyboard.press('End');
+    assert(await focused(documentMenu.getByRole('menuitem', { name: '导入 Mermaid', exact: true })));
+    await page.keyboard.press('ArrowDown');
+    assert(await focused(documentMenu.getByRole('menuitem', { name: '新建文档', exact: true })));
+    await page.keyboard.press('ArrowUp');
+    assert(await focused(documentMenu.getByRole('menuitem', { name: '导入 Mermaid', exact: true })));
+    await page.keyboard.press('Home');
+    assert(await focused(documentMenu.getByRole('menuitem', { name: '新建文档', exact: true })));
+    await page.keyboard.press('Escape'); await documentMenu.waitFor({ state: 'detached' });
+    assert(await focused(trigger));
+    await page.keyboard.press('ArrowUp'); await documentMenu.waitFor();
+    assert(await focused(documentMenu.getByRole('menuitem', { name: '导入 Mermaid', exact: true })));
+    const handle = await documentMenu.elementHandle();
+    await trigger.focus(); await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+    assert(await handle.evaluate(node => node.isConnected), 'Quick reopen retains the animated menu');
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+    await page.getByRole('textbox', { name: '文档标题' }).click();
+    await documentMenu.waitFor({ state: 'detached' });
+    assert(await focused(page.getByRole('textbox', { name: '文档标题' })));
+    await trigger.click(); await documentMenu.waitFor();
+    await page.keyboard.press('Tab'); await documentMenu.waitFor({ state: 'detached' });
+    assert(await focused(page.getByRole('textbox', { name: '文档标题' })), 'Tab continues after the menu trigger');
+    await trigger.click(); await documentMenu.waitFor();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await documentMenu.locator('..').locator('..').evaluate(node => getComputedStyle(node).transitionProperty), 'none');
+    await page.keyboard.press('Escape'); await documentMenu.waitFor({ state: 'detached' });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await button('更多工具').click();
+    await page.getByRole('menuitemcheckbox', { name: '抓手', exact: true }).click();
+    await page.getByRole('menu').waitFor({ state: 'hidden' });
+    assert.equal(await button('更多工具').getAttribute('aria-pressed'), 'true');
+    await button('视图菜单').click();
+    const viewMenu = page.getByRole('menu', { name: '视图菜单', exact: true });
+    for (const name of ['图层面板', '属性面板', '灰度打印预览']) {
+      assert(await viewMenu.getByRole('menuitemcheckbox', { name, exact: true }).isVisible());
+    }
+    for (const name of ['适应画布', '界面配色']) {
+      assert(await viewMenu.getByRole('menuitem', { name, exact: true }).isVisible());
+    }
+    const bounds = await viewMenu.boundingBox();
+    assert(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= 375 && bounds.y + bounds.height <= 812);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await viewMenu.getByRole('menuitem', { name: '界面配色', exact: true }).click();
+    await viewMenu.waitFor({ state: 'detached' });
+    const appearance = page.getByRole('dialog', { name: '界面配色', exact: true });
+    await appearance.waitFor();
+    assert(await focused(appearance.getByRole('radio', { checked: true })));
+    const appearanceHandle = await appearance.elementHandle();
+    const viewTrigger = button('视图菜单');
+    await viewTrigger.focus(); await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+    assert(await appearanceHandle.evaluate(node => node.isConnected), 'Quick reopen retains the appearance surface');
+    assert(await focused(appearance.getByRole('radio', { checked: true })), 'Reopening returns focus to the selected color');
+    await page.keyboard.press('Escape'); await appearance.waitFor({ state: 'detached' });
+    assert(await focused(viewTrigger));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+    console.log('PASS 文档/视图/更多菜单键盘首尾与循环导航、Escape/外部焦点、菜单/配色快速重开、减少动态效果、375px 完整入口');
+  } finally { await context.close(); }
 }
 async function verifyIsolatedDrafts(browser, url) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -137,20 +208,21 @@ async function verifyTouchWorkspace(browser, url) {
   const page = await context.newPage();
   const { consoleErrors, pageErrors } = monitorErrors(page);
   const button = (name) => page.getByRole('button', { name, exact: true });
+  const action = name => clickEditorAction(page, name);
   const canvas = page.getByRole('group', { name: '矢量绘图画布' });
   await page.goto(url);
   await canvas.waitFor();
   const area = await canvas.boundingBox();
   assert.equal(area.width, 390);
   assert.equal(await page.getByRole('complementary').count(), 0);
-  await button('图层面板').tap();
+  await action('图层面板');
   await page.getByRole('complementary', { name: '图层大纲' }).waitFor();
-  await button('属性面板').tap();
+  await action('属性面板');
   await page.getByRole('complementary', { name: '属性检视器' }).waitFor();
   assert.equal(await page.getByRole('complementary', { name: '图层大纲' }).count(), 0);
-  await button('属性面板').tap();
-  await button('切换到暗色主题').tap();
-  await button('模板库').tap();
+  await action('属性面板');
+  await action('切换到暗色主题');
+  await action('模板库');
   const dialog = page.getByRole('dialog', { name: '模板库' });
   const bounds = await dialog.boundingBox();
   assert(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= 391 && bounds.y + bounds.height <= 845);
@@ -163,11 +235,11 @@ async function verifyTouchWorkspace(browser, url) {
   assert(await canvas.locator('[data-element-id][aria-label]').evaluateAll(allWithinViewport));
   const count = await canvas.locator('[data-element-id][aria-label]').count();
   assert(count > 1);
-  await button('快捷键说明').tap();
+  await action('快捷键说明');
   await page.keyboard.press('Tab');
   assert(await page.getByRole('dialog').evaluate((el) => el.contains(document.activeElement)));
   await page.keyboard.press('Escape');
-  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), '快捷键说明');
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), '视图菜单');
   await canvas.tap({ position: { x: 4, y: 4 } });
   await page.keyboard.press('?');
   await page.getByRole('dialog').waitFor();
@@ -176,19 +248,25 @@ async function verifyTouchWorkspace(browser, url) {
   await button('矩形').tap();
   const cdp = await context.newCDPSession(page);
   const point = (x, y) => [{ x: area.x + x, y: area.y + y, id: 1 }];
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(40, 50) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(40, 180) });
   for (let i = 1; i <= 10; i++)
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
-      touchPoints: point(40 + 8 * i, 50 + 6 * i),
+      touchPoints: point(40 + 8 * i, 180 + 6 * i),
     });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await canvas.locator('[data-element-id][aria-label]').nth(count).waitFor();
   // The first toolbar tap after a drawing gesture must activate the button.
-  await button('切换到暗色主题').tap();
-  await button('切换到亮色主题').waitFor({ timeout: 5000 });
+  await button('视图菜单').tap();
+  await page.getByRole('menuitem', { name: '切换到暗色主题', exact: true }).tap();
+  await page.getByRole('menu').waitFor({ state: 'hidden' });
+  await button('视图菜单').tap();
+  await page.getByRole('menuitem', { name: '切换到亮色主题', exact: true }).waitFor({ timeout: 5000 });
+  await page.keyboard.press('Escape');
+  await page.getByRole('menu').waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   await page.setViewportSize({ width: 1280, height: 800 });
+  await showLayers(page);
   await page.getByRole('complementary', { name: '图层大纲' }).waitFor();
   await page.getByRole('complementary', { name: '属性检视器' }).waitFor();
   assert.deepEqual(consoleErrors, []);
@@ -211,6 +289,7 @@ async function verifyTouchWorkspace(browser, url) {
   const mark = (message) => console.log('PASS', message);
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'vectordraft-result-'));
   const button = (name) => page.getByRole('button', { name, exact: typeof name === 'string' });
+  const action = name => clickEditorAction(page, name);
   const key = (shortcut) => page.keyboard.press(shortcut);
   const canvas = page.getByRole('group', { name: '矢量绘图画布' });
   const elements = canvas.locator('g[data-element-id][aria-label]');
@@ -224,7 +303,7 @@ async function verifyTouchWorkspace(browser, url) {
   async function save(keyboard = true) {
     return JSON.parse(
       await fs.readFile(
-        await download(() => (keyboard ? key('Control+s') : button('保存文件').click())),
+        await download(() => (keyboard ? key('Control+s') : action('保存文件'))),
         'utf8',
       ),
     );
@@ -235,14 +314,14 @@ async function verifyTouchWorkspace(browser, url) {
   }
   const onCanvas = async (x, y, action = 'click') => {
     const canvasBounds = await canvas.boundingBox();
-    await page.mouse[action](canvasBounds.x + x, canvasBounds.y + y);
+    await page.mouse[action](canvasBounds.x + x + 264, canvasBounds.y + y + 88);
   };
   async function pathOnCanvas(points) {
     const canvasBounds = await canvas.boundingBox();
     const [start, ...rest] = points;
-    await page.mouse.move(canvasBounds.x + start[0], canvasBounds.y + start[1]);
+    await page.mouse.move(canvasBounds.x + start[0] + 264, canvasBounds.y + start[1] + 88);
     await page.mouse.down();
-    for (const [x, y] of rest) await page.mouse.move(canvasBounds.x + x, canvasBounds.y + y, { steps: 8 });
+    for (const [x, y] of rest) await page.mouse.move(canvasBounds.x + x + 264, canvasBounds.y + y + 88, { steps: 8 });
     await page.mouse.up();
   }
   async function elementCount(n) {
@@ -252,6 +331,15 @@ async function verifyTouchWorkspace(browser, url) {
         n,
       n,
     );
+  }
+  // Keep the fixture's world coordinates while drawing in the clear area
+  // between the floating layer/inspector panels and below the toolbar islands.
+  async function positionWorkingArea() {
+    await canvas.focus();
+    await page.keyboard.down('Space');
+    await page.mouse.move(1000, 600); await page.mouse.down();
+    await page.mouse.move(1264, 688, { steps: 8 }); await page.mouse.up();
+    await page.keyboard.up('Space');
   }
   const center = async (loc) => {
     const bounds = await loc.boundingBox();
@@ -270,7 +358,8 @@ async function verifyTouchWorkspace(browser, url) {
     await canvas.waitFor();
     assert((await canvas.boundingBox()).width > 700);
     await elementCount(0);
-    await button('切换到暗色主题').click();
+    await positionWorkingArea(); await showLayers(page);
+    await action('切换到暗色主题');
     const paper = () => canvas.evaluate((svg) => getComputedStyle(svg).backgroundColor);
     assert.equal(await paper(), 'rgb(17, 24, 39)');
     await button('文本').click();
@@ -285,12 +374,13 @@ async function verifyTouchWorkspace(browser, url) {
     const samples = await save();
     assert.equal(samples.elements.find((el) => el.type === 'text').color.toUpperCase(), '#FFFFFF');
     assert.equal(samples.elements.find((el) => el.type === 'line').style.stroke.toUpperCase(), '#FFFFFF');
-    await button('切换到亮色主题').click();
+    await action('切换到亮色主题');
     assert.equal(await paper(), 'rgb(17, 24, 39)');
     assert.deepEqual((await save()).elements, samples.elements);
     page.once('dialog', (dialog) => dialog.accept());
-    await button('新建文档').click();
+    await action('新建文档');
     await elementCount(0);
+    await positionWorkingArea();
     mark('空白暗色纸、新文字/线条墨色、切主题保留作品纸色、新建文档');
 
     await button('矩形').click();
@@ -419,15 +509,15 @@ async function verifyTouchWorkspace(browser, url) {
     await elementCount(7);
     mark('图层重命名、显隐、锁定、防误删、置顶、搜索、复制粘贴');
     const canvasBounds = await canvas.boundingBox();
-    await page.mouse.click(canvasBounds.x + 690, canvasBounds.y + 270, { button: 'right' });
+    await page.mouse.click(canvasBounds.x + 690 + 264, canvasBounds.y + 270 + 88, { button: 'right' });
     await page.getByRole('menuitem', { name: '仅导出选中项' }).click();
     assert(await page.getByRole('radio', { name: '仅选中对象' }).isChecked());
     await key('Escape');
-    await button('快捷键说明').click();
+    await action('快捷键说明');
     await page.getByRole('dialog', { name: '键盘快捷键' }).waitFor();
     await key('Escape');
     const changeTheme = async (expected) => {
-      await button(expected === 'dark' ? '切换到暗色主题' : '切换到亮色主题').click();
+      await action(expected === 'dark' ? '切换到暗色主题' : '切换到亮色主题');
       const themed = await page
         .locator('[data-theme]')
         .evaluateAll((nodes) => nodes.map((x) => x.dataset.theme));
@@ -435,10 +525,10 @@ async function verifyTouchWorkspace(browser, url) {
     };
     await changeTheme('dark');
     const darkChrome = await page
-      .locator('header')
+      .locator('.editor-document-island')
       .first()
       .evaluate((e) => getComputedStyle(e).backgroundColor);
-    await button('快捷键说明').click();
+    await action('快捷键说明');
     assert.equal(
       await page.getByRole('dialog').evaluate((e) => e.closest('[data-theme]').dataset.theme),
       'dark',
@@ -447,19 +537,19 @@ async function verifyTouchWorkspace(browser, url) {
     await changeTheme('light');
     assert.notEqual(
       await page
-        .locator('header')
+        .locator('.editor-document-island')
         .first()
         .evaluate((e) => getComputedStyle(e).backgroundColor),
       darkChrome,
     );
     mark('右键选区导出、快捷键面板、亮暗主题与浮层继承');
-    const savedPath = await download(() => button('保存文件').click());
+    const savedPath = await download(() => action('保存文件'));
     const saved = JSON.parse(await fs.readFile(savedPath, 'utf8'));
     assert.equal(saved.elements.length, 7);
     assert(savedPath.endsWith('.vdraft.json'));
     const templateSizes = [];
     for (let i = 0; i < 6; i++) {
-      await button('模板库').click();
+      await action('模板库');
       const library = page.getByRole('dialog', { name: '模板库' });
       const cards = library.locator('article');
       assert.equal(await cards.count(), 6);
@@ -493,14 +583,14 @@ async function verifyTouchWorkspace(browser, url) {
     assert.deepEqual(reopened.elements, saved.elements);
     assert.deepEqual(reopened.groups, saved.groups);
     assert.deepEqual(reopened.canvas, saved.canvas);
-    await open(() => button('打开文件').click(), {
+    await open(() => action('打开文件'), {
       name: 'broken.vdraft.json',
       mimeType: 'application/json',
       buffer: Buffer.from('{'),
     });
     await page.getByRole('alert').filter({ hasText: 'JSON 格式错误' }).waitFor();
     assert.deepEqual((await save()).elements, saved.elements);
-    await open(() => button('打开文件').click(), savedPath);
+    await open(() => action('打开文件'), savedPath);
     await elementCount(7);
     mark('保存按钮/快捷键下载、按钮/快捷键打开、JSON 结构往返、损坏文件保护和 Toast');
     const blank = {
@@ -510,7 +600,7 @@ async function verifyTouchWorkspace(browser, url) {
       elements: [],
       groups: {},
     };
-    await open(() => button('打开文件').click(), {
+    await open(() => action('打开文件'), {
       name: 'blank.vdraft.json',
       mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(blank)),
@@ -585,6 +675,7 @@ async function verifyTouchWorkspace(browser, url) {
     assert.deepEqual(consoleErrors, []);
     assert.deepEqual(pageErrors, []);
     mark('console.error=0，pageerror=0');
+    await verifyToolbarMenus(browser, url);
     await verifyTouchWorkspace(browser, url);
     await verifyIsolatedDrafts(browser, url);
     await verifyDraftFailureNotice(browser, url);

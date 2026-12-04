@@ -8,8 +8,8 @@ import type { AnchorSide, Bounds, CanvasElement, Point, ResizeHandle } from '../
 import { layoutElementText } from '../../core/text/layout';
 import { useEditorStore } from '../../store/useEditorStore';
 
-const primary = 'var(--primary, #2563EB)';
-const surface = 'var(--surface, white)';
+const primary = 'var(--canvas-accent, #2563EB)';
+const surface = 'var(--canvas-surface, white)';
 const handles: readonly ResizeHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const resizeCursors = ['nwse-resize', 'ns-resize', 'nesw-resize', 'ew-resize'];
 const sideNames = { top: '上', right: '右', bottom: '下', left: '左' };
@@ -46,9 +46,9 @@ function ExtendButton({ elementId, point, side, zoom }: {
       }}>
       <title>{label}</title>
       <circle r={10} fill="transparent" />
-      <circle r={7.5} strokeWidth={1.25} className="fill-(--surface) stroke-(--primary) group-hover:fill-(--primary) group-focus-visible:fill-(--primary)" />
+      <circle r={7.5} strokeWidth={1.25} className="fill-(--canvas-surface) stroke-(--canvas-accent) group-hover:fill-(--canvas-accent) group-focus-visible:fill-(--canvas-accent)" />
       <path d="M -3 0 H 3 M 0 -3 V 3" fill="none" strokeWidth={1.5} strokeLinecap="round"
-        className="stroke-(--primary) group-hover:stroke-(--surface) group-focus-visible:stroke-(--surface)" />
+        className="stroke-(--canvas-accent) group-hover:stroke-(--canvas-surface) group-focus-visible:stroke-(--canvas-surface)" />
     </g>
   );
 }
@@ -71,7 +71,7 @@ function Handle({ kind, elementId, point, zoom, cursor, round, endpoint, label }
       {label && <title>{label}</title>}
       <circle r={9} pointerEvents="all" fill="transparent" />
       {round
-        ? <circle r={endpoint ? 5 : 4.5} stroke={endpoint ? '#10B981' : primary}
+        ? <circle r={endpoint ? 5 : 4.5} stroke={primary}
             strokeWidth={2} fill={surface} pointerEvents="none" />
         : <rect x={-4} y={-4} width={8} height={8} rx={1}
             stroke={primary} strokeWidth={1.5} fill={surface} pointerEvents="none" />}

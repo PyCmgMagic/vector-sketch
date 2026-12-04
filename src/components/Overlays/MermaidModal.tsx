@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useEditorStore } from '../../store/useEditorStore';
 import { OverlayDialog } from './ShortcutModal';
+import { fitCanvas } from '../Canvas/fitCanvas';
 
 const example = `flowchart LR
   A(收到申请) --> B{资料齐全？}
@@ -16,9 +18,10 @@ export function MermaidModal({ getCanvasSize }: { getCanvasSize: () => { width: 
   function submit(event: React.FormEvent) {
     event.preventDefault();
     try {
-      const added = store().importFlowchart(source);
+      // Measure the free canvas area after the newly selected graph's inspector mounts.
+      const added = flushSync(() => store().importFlowchart(source));
       const { width, height } = getCanvasSize();
-      if (width && height) store().zoomToFit(width, height, added);
+      if (width && height) fitCanvas(width, height, added);
       close();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '无法导入流程图');
@@ -37,7 +40,7 @@ export function MermaidModal({ getCanvasSize }: { getCanvasSize: () => { width: 
       {error && <p id="mermaid-error" role="alert" className="text-sm font-medium text-red-600">{error}</p>}
       <div className="flex items-center justify-between gap-3">
         <button type="button" className="text-sm underline" onClick={() => { setSource(example); setError(''); }}>使用示例</button>
-        <button type="submit" disabled={!source.trim()} className="rounded-lg bg-(--primary) px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+        <button type="submit" disabled={!source.trim()} className="rounded-lg bg-(--primary) px-4 py-2 text-sm font-semibold text-(--on-primary) disabled:opacity-50">
           导入到画布
         </button>
       </div>

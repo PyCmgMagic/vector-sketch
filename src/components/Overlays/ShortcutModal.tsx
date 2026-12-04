@@ -63,7 +63,7 @@ export function OverlayDialog({ title, onClose, children, className = '' }: Dial
   return createPortal(
     <div
       data-theme={theme}
-      className="fixed inset-0 z-40 grid place-items-center bg-slate-950/45 p-3 text-(--ink) sm:p-6"
+      className="fixed inset-0 z-40 grid place-items-center bg-black/45 p-3 text-(--ink) sm:p-6"
       onPointerDown={event => { backdropPressed.current = event.target === event.currentTarget; }}
       onClick={event => {
         if (event.target === event.currentTarget && backdropPressed.current) onClose();

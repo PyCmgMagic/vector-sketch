@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, ChevronDown, ChevronRight,
-  Folder, FolderOpen, Group, Layers, LayoutGrid, Search, Ungroup, type LucideIcon,
+  Folder, FolderOpen, Group, Layers, LayoutGrid, Search, Ungroup, X, type LucideIcon,
 } from 'lucide-react';
 import type { CanvasElement, ElementGroup, ZOrderAction } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
@@ -9,6 +9,7 @@ import { ComponentLibrary } from './ComponentLibrary';
 import { LayerRow, iconButton, layerTypes } from './LayerRow';
 import { reorderSelection } from './layerOrder';
 import { SceneSearchPanel } from '../Search/SceneSearchPanel';
+import { IconButton } from '../UI/IconButton';
 
 const orderButtons: { action: ZOrderAction; label: string; icon: LucideIcon }[] = [
   { action: 'front', label: '置顶', icon: ArrowUpToLine },
@@ -164,9 +165,9 @@ function PanelContents() {
 
   return (
     <aside aria-label={active === 'layers' ? '图层大纲' : active === 'search' ? '画布查找' : '组件库'} data-theme={theme}
-      className="flex h-full min-h-0 w-[248px] max-w-full shrink-0 flex-col border-r border-[var(--border)] bg-[var(--chrome)] text-xs text-[var(--ink)]">
-      <div className="shrink-0 px-3 py-3">
-        <div role="tablist" aria-label="左侧面板" className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--border)] bg-[var(--chrome)] p-1">
+      className="editor-layers editor-surface flex min-h-0 flex-col text-xs text-(--ink)">
+      <div className="flex shrink-0 items-center gap-1 px-2 py-2">
+        <div role="tablist" aria-label="左侧面板" className="grid min-w-0 flex-1 grid-cols-3 gap-0.5 rounded-lg bg-(--control) p-0.5">
           {tabs.map(({ id, icon: Icon, label }, index) => (
             <button key={id} id={prefix + '-tab-' + id} role="tab" type="button"
               ref={button => { buttons.current[index] = button; }}
@@ -193,6 +194,10 @@ function PanelContents() {
             </button>
           ))}
         </div>
+        <IconButton label="关闭左侧面板" icon={X} onClick={() => {
+          useEditorStore.getState().setPanelOpen('left', false);
+          document.querySelector<SVGSVGElement>('[aria-label="矢量绘图画布"]')?.focus();
+        }} />
       </div>
       <section id={prefix + '-panel-library'} role="tabpanel" aria-labelledby={prefix + '-tab-library'}
         hidden={active !== 'library'} className="min-h-0 flex-1 overflow-y-auto">

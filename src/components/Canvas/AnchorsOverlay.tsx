@@ -2,14 +2,14 @@ import { memo } from 'react';
 import { getShapeAnchors, isConnectableShape } from '../../core/connectors/anchors';
 import type { AnchorPoint, CanvasElement } from '../../core/model/types';
 
-const anchorColor = '#10B981';
+const anchorColor = 'var(--canvas-accent)';
 
 const ShapeAnchors = memo(function ShapeAnchors({ elements, zoom }: {
   elements: CanvasElement[];
   zoom: number;
 }) {
   return (
-    <g stroke={anchorColor} strokeWidth={1.5 / zoom} fill="var(--surface, white)">
+    <g stroke={anchorColor} strokeWidth={1.5 / zoom} fill="var(--canvas-surface, white)">
       {elements.map(element => element.visible && isConnectableShape(element) && (
         <g key={element.id}>
           {getShapeAnchors(element).map(anchor => (
@@ -31,7 +31,7 @@ export const AnchorsOverlay = memo(function AnchorsOverlay({ elements, hoveredAn
       <ShapeAnchors elements={elements} zoom={zoom} />
       {hoveredAnchor && <g transform={`translate(${hoveredAnchor.x} ${hoveredAnchor.y}) scale(${1 / zoom})`}>
         <circle r={9} fill={anchorColor} fillOpacity={0.18} />
-        <circle r={5} fill={anchorColor} stroke="#FFFFFF" strokeWidth={1.5} />
+        <circle r={5} fill={anchorColor} stroke="var(--canvas-surface, white)" strokeWidth={1.5} />
       </g>}
     </g>
   );

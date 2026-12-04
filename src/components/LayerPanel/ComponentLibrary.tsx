@@ -73,7 +73,7 @@ export function ComponentLibrary() {
   return <div className="space-y-4 px-3 py-3">
     <PersonalLibrary />
     {stencilGroups.map(group => <section key={group.name} aria-label={group.name}>
-      <h3 className="mb-2 text-xs font-semibold">{group.name}</h3>
+      <h3 className="mb-2 text-xs font-medium text-(--muted)">{group.name}</h3>
       <div className="grid grid-cols-2 gap-1.5">
         {group.stencils.map(stencil => <button key={stencil.preset.name} type="button" draggable
           aria-label={'插入' + stencil.preset.name} onClick={() => insertAtCenter(stencil)}
@@ -81,7 +81,7 @@ export function ComponentLibrary() {
             event.dataTransfer.setData(stencilMime, JSON.stringify(stencil));
             event.dataTransfer.effectAllowed = 'copy';
           }}
-          className="flex min-h-16 min-w-0 cursor-grab flex-col items-center justify-center rounded-md border border-(--border) bg-(--surface) px-1 py-1.5 hover:border-(--primary) focus-visible:outline-2 focus-visible:outline-(--primary) active:cursor-grabbing">
+          className="flex min-h-18 min-w-0 cursor-grab flex-col items-center justify-center gap-1 rounded-lg bg-(--control) px-1 py-2 transition-colors hover:bg-(--hover) focus-visible:outline-2 focus-visible:outline-(--primary) active:cursor-grabbing">
           <StencilPreview stencil={stencil} />
           <span className="text-xs">{stencil.preset.name}</span>
         </button>)}

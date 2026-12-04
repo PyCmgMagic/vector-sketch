@@ -44,7 +44,10 @@ const navigationFixture = () => drawing('绑定邻居导航', [
     const current = editor(page, directory);
     // Chromium throttles rapid downloads from a single page. Independent user
     // scenarios keep their own history and artifacts, below that browser limit.
-    ui = { ...current, save: async () => {
+    ui = { ...current, load: async data => {
+      await current.load(data); await current.showLayers();
+      await current.focusCanvas(); await page.keyboard.press('Control+0');
+    }, save: async () => {
       assert(scenario.downloads < 8, `${name} exceeded its per-page download budget; split the scenario`);
       return current.save();
     } };

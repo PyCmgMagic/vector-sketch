@@ -105,7 +105,7 @@ function TextInput({ element, elements, viewport, background }: EditorProps & { 
             position: 'absolute', inset: 0, width: '100%', height: '100%', boxSizing: 'border-box',
             resize: 'none', overflow: 'auto', overflowWrap: centered ? 'anywhere' : undefined,
             whiteSpace: centered ? 'pre-wrap' : 'pre', padding: 0, margin: 0, border: 0, borderRadius: 0,
-            outline: `${1 / viewport.zoom}px solid var(--primary)`, background: capsule ? background : 'transparent',
+            outline: `${1 / viewport.zoom}px solid var(--canvas-accent)`, background: capsule ? background : 'transparent',
             color: 'inherit', font: 'inherit', textAlign: align, pointerEvents: 'auto', userSelect: 'text',
           }}
         />

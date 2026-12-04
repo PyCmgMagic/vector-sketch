@@ -36,6 +36,7 @@ async function verify(url) {
   }
   try {
     await page.goto(url); await ui.canvas.waitFor(); await ui.load(fixture()); await ui.clearNotices();
+    await ui.showLayers(); await ui.focusCanvas(); await page.keyboard.press('Control+0');
     await open();
     assert.equal(await palette.getAttribute('id'), await trigger.getAttribute('aria-controls'));
     assert.equal(await page.locator('#root').evaluate(root => root.inert), false);
@@ -119,7 +120,7 @@ async function verify(url) {
     await page.keyboard.press('Escape'); await exportDialog.waitFor({ state: 'detached' }); assert(await focused(trigger));
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await ui.button('切换到暗色主题').click(); await ui.button('属性面板').click();
+    await ui.action('切换到暗色主题'); await ui.action('属性面板');
     await execute('打开组件库');
     assert.equal(await page.getByRole('complementary', { name: '属性检视器' }).count(), 0);
     assert(await page.getByRole('complementary', { name: '组件库' }).isVisible());

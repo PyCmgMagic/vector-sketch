@@ -9,7 +9,7 @@ import type {
   ArrowHead, Bounds, CanvasElement, ConnectableShapeElement, ConnectorElement, FontFamilyKey, Point, RouteMode, ShapeLabel,
 } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
-import { button, ColorField, control, NumberField, row, Section, SelectField, useFieldTransaction } from './Fields';
+import { button, ColorField, control, Disclosure, NumberField, row, Section, SelectField, useFieldTransaction } from './Fields';
 import { ImageProperties } from './ImageProperties';
 import { ConnectorLabelPosition } from './ConnectorLabelPosition';
 
@@ -68,7 +68,7 @@ export function TransformFields({ element }: { element: CanvasElement }) {
     ['x', 'X'], ['y', 'Y'], ['width', 'W'], ['height', 'H'], ['rotation', '旋转'],
   ] as const;
   const update = useEditorStore(s => s.updateElements);
-  return <Section title="位置与变换">
+  return <Disclosure title="位置与变换">
     <div className="grid grid-cols-2 gap-2">
       {fields.map(([field, label]) => <NumberField key={field} label={label} value={element[field]} integer
         unit={field === 'rotation' ? '°' : undefined} min={field === 'width' || field === 'height' ? 0 : undefined}
@@ -80,7 +80,7 @@ export function TransformFields({ element }: { element: CanvasElement }) {
     </div>
     {(element.type === 'line' || element.type === 'arrow') && (element.startBinding || element.endBinding)
       && <p className="text-[11px] opacity-75">移动连线端点会解除该端点的锚点绑定。</p>}
-  </Section>;
+  </Disclosure>;
 }
 
 function FontFields({ style, onChange }: { style: ShapeLabel; onChange: (patch: Partial<ShapeLabel>) => void }) {
@@ -121,13 +121,15 @@ function LabelFields({ element }: { element: LabeledElement }) {
         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur();
       }} />
     <FontFields style={label} onChange={updateLabel} />
-    {connector ? <NumberField label="标签最大宽度" value={label.maxWidth ?? DEFAULT_CONNECTOR_LABEL_WIDTH} min={1}
-      onCommit={maxWidth => updateLabel({ maxWidth })} /> : element.type !== 'frame' && <div className="grid grid-cols-2 gap-2">
-      <NumberField label="内边距" value={labelPadding(label)} min={0} onCommit={padding => updateLabel({ padding })} />
-      <button type="button" className={button} disabled={!label.text.trim()}
+    {!connector && element.type !== 'frame' && <button type="button" className={button + ' w-full'} disabled={!label.text.trim()}
         onClick={() => update([element.id], el => isConnectableShape(el) ? fitShapeToText(el) : el)}>适应文字</button>
-    </div>}
-    {(element.type === 'line' || element.type === 'arrow') && <ConnectorLabelPosition element={element} />}
+    }
+    {element.type !== 'frame' && <Disclosure compact title={connector ? '标签位置与宽度' : '文字布局'}>
+      {connector ? <NumberField label="标签最大宽度" value={label.maxWidth ?? DEFAULT_CONNECTOR_LABEL_WIDTH} min={1}
+        onCommit={maxWidth => updateLabel({ maxWidth })} />
+        : <NumberField label="内边距" value={labelPadding(label)} min={0} onCommit={padding => updateLabel({ padding })} />}
+      {(element.type === 'line' || element.type === 'arrow') && <ConnectorLabelPosition element={element} />}
+    </Disclosure>}
   </Section>;
 }
 
@@ -151,6 +153,7 @@ export function TypeFields({ element }: { element: CanvasElement }) {
   }
   if (element.type !== 'line' && element.type !== 'arrow') return null;
   return <>
+    <LabelFields element={element} />
     <Section title="连线">
       <label className={row}>路由模式
         <SelectField value={element.routeMode} onChange={e => {
@@ -160,7 +163,8 @@ export function TypeFields({ element }: { element: CanvasElement }) {
           <option value="straight">直线</option><option value="orthogonal">正交</option><option value="curved">曲线</option>
         </SelectField>
       </label>
-      <div className="grid grid-cols-2 gap-2">
+      <Disclosure compact title="端点样式">
+        <div className="grid grid-cols-2 gap-2">
         {(['startHead', 'endHead'] as const).map(field => <label key={field} className="grid gap-1">
           {field === 'startHead' ? '起点样式' : '终点样式'}
           <SelectField value={element[field]} onChange={e => {
@@ -168,8 +172,8 @@ export function TypeFields({ element }: { element: CanvasElement }) {
             update(ids, el => el.type === 'line' || el.type === 'arrow' ? { ...el, [field]: head } : el);
           }}><option value="none">无</option><option value="arrow">箭头</option><option value="dot">圆点</option></SelectField>
         </label>)}
-      </div>
+        </div>
+      </Disclosure>
     </Section>
-    <LabelFields element={element} />
   </>;
 }

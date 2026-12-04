@@ -91,7 +91,7 @@ export function AnchoredPopover({ anchor, closing, theme, onRequestClose, onClos
   return createPortal(<div ref={panelRef} id={id} role={role} aria-label={label}
     aria-modal={role === 'dialog' ? false : undefined} data-theme={theme} data-editor-popover
     onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()}
-    className={`fixed z-40 max-h-[calc(100dvh-16px)] max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg border border-(--border) bg-(--surface) text-(--ink) shadow-xl transition-[clip-path] ease-out motion-reduce:transition-none ${className}`}>
+    className={`editor-surface fixed z-40 max-h-[calc(100dvh-16px)] max-w-[calc(100vw-16px)] overflow-y-auto text-(--ink) transition-[clip-path] ease-out motion-reduce:transition-none ${className}`}>
     <div ref={contentRef} className="opacity-0 transition-opacity duration-100 motion-reduce:transition-none">{children}</div>
   </div>, document.body);
 }

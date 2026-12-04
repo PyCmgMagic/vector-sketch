@@ -191,7 +191,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     history: createHistoryState(), selectedIds: [], activeTool: 'select', viewport: initialViewport(),
     grayscalePreview: false, setGrayscalePreview: grayscalePreview => set({ grayscalePreview }),
     editingElementId: null, clipboard: null, activeGuides: [], hoveredAnchor: null,
-    contextMenu: null, toasts: [], draftSaveStatus: null, leftPanelOpen: true, leftPanelTab: 'layers', rightPanelOpen: true,
+    contextMenu: null, toasts: [], draftSaveStatus: null, leftPanelOpen: false, leftPanelTab: 'layers', rightPanelOpen: true,
     mermaidModalOpen: false, exportModalOpen: false, templateModalOpen: false, shortcutModalOpen: false,
 
     newDocument: () => openDocument(createDefaultDocument(defaultName)),
