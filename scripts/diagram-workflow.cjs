@@ -141,7 +141,11 @@ const fixture = () => drawing('课程模块工作流', [
     assert.equal(await page.getByRole('radiogroup', { name: 'PNG 倍率', exact: true }).count(), 0);
     const target = page.getByRole('spinbutton', { name: '目标宽度', exact: true });
     await target.fill('9000'); assert(await ui.button('下载 PNG').isDisabled());
-    await target.fill('800'); await ui.button('下载 PNG').waitFor({ state: 'visible' });
+    await target.fill('1600');
+    await target.fill('1000');
+    await target.fill('800');
+    const finalPreview = await ui.download(() => ui.button('下载 PNG').click());
+    assert.equal(finalPreview.readUInt32BE(16), 800);
     await ui.clearNotices(); await page.screenshot({ path: path.join(output, 'report-export.png') });
     await page.keyboard.press('Escape'); await ui.button('导出').click();
     assert.equal(await target.inputValue(), '800'); assert(await page.getByRole('radio', { name: 'PNG 位图' }).isChecked());

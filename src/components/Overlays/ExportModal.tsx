@@ -131,14 +131,15 @@ function ExportForm() {
   // Prepare PNG before the click so clipboard.write retains user activation.
   useEffect(() => {
     if (format !== 'png' || !svg) return;
-    let active = true;
-    void svgStringToPngBlob(svg, rasterScale).then(
-      blob => { if (active) setRaster({ svg, scale: rasterScale, result: blob }); },
+    const controller = new AbortController();
+    const { signal } = controller;
+    void svgStringToPngBlob(svg, rasterScale, signal).then(
+      blob => { if (!signal.aborted) setRaster({ svg, scale: rasterScale, result: blob }); },
       (error: unknown) => {
-        if (active) setRaster({ svg, scale: rasterScale, result: error instanceof Error ? error : new Error('PNG 编码失败') });
+        if (!signal.aborted) setRaster({ svg, scale: rasterScale, result: error instanceof Error ? error : new Error('PNG 编码失败') });
       },
     );
-    return () => { active = false; };
+    return () => controller.abort();
   }, [format, svg, rasterScale]);
 
   const pngResult = raster?.svg === svg && raster.scale === rasterScale ? raster.result : null;

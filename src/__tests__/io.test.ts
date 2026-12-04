@@ -316,6 +316,11 @@ describe('纯净 SVG', () => {
 });
 
 describe('浏览器导出接口', () => {
+  it('已取消的 PNG 任务会在接触 SVG 和浏览器资源前终止', async () => {
+    const signal = AbortSignal.abort();
+    await expect(svgStringToPngBlob('not SVG', 2, signal)).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
   it('浏览器能力缺失时返回可处理的错误', async () => {
     vi.stubGlobal('navigator', undefined);
     await expect(svgStringToPngBlob('<svg/>', 1)).rejects.toThrow();

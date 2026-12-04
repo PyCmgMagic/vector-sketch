@@ -38,32 +38,41 @@ function rasterSource(svgString: string, scale: 1 | 2 | 3) {
   return { source, pixelWidth, pixelHeight };
 }
 
-export async function svgStringToPngBlob(svgString: string, scale: 1 | 2 | 3): Promise<Blob> {
+export async function svgStringToPngBlob(svgString: string, scale: 1 | 2 | 3, signal?: AbortSignal): Promise<Blob> {
+  signal?.throwIfAborted();
   if (typeof document === 'undefined' || typeof Image === 'undefined') {
     throw new Error('当前环境不支持 PNG 导出。');
   }
   const { source, pixelWidth, pixelHeight } = rasterSource(svgString, scale);
+  const image = new Image();
   const url = URL.createObjectURL(source);
+  const abortDecode = () => { image.removeAttribute('src'); };
+  signal?.addEventListener('abort', abortDecode, { once: true });
   try {
-    const image = new Image();
-    await new Promise<void>((resolve, reject) => {
-      image.onload = () => resolve();
-      image.onerror = () => reject(new Error('SVG 图像加载失败。'));
-      image.src = url;
-    });
+    image.src = url;
+    try {
+      await image.decode();
+    } catch {
+      signal?.throwIfAborted();
+      throw new Error('SVG 图像加载失败。');
+    }
+    signal?.throwIfAborted();
     const canvas = document.createElement('canvas');
     canvas.width = pixelWidth;
     canvas.height = pixelHeight;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('无法初始化 PNG 绘图画布。');
     context.drawImage(image, 0, 0, pixelWidth, pixelHeight);
-    return await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(blob => {
-        if (blob) resolve(blob);
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(result => {
+        if (result) resolve(result);
         else reject(new Error('PNG 图像编码失败。'));
       }, 'image/png');
     });
+    signal?.throwIfAborted();
+    return blob;
   } finally {
+    signal?.removeEventListener('abort', abortDecode);
     URL.revokeObjectURL(url);
   }
 }
