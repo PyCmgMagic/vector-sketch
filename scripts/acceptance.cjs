@@ -183,6 +183,12 @@ async function verifyDraftFailureNotice(browser, url) {
     const saved = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
     assert.equal(saved.elements.length, 1);
     assert.equal(saved.elements[0].type, 'rect');
+    await canvas.evaluate(node => { delete node.ownerDocument.documentElement.dataset.blockDraftKey; });
+    await page.getByRole('button', { name: '重试自动保存' }).click();
+    await warning.waitFor({ state: 'hidden' });
+    await page.reload();
+    await canvas.locator('[data-element-id]').first().waitFor();
+
     await draw('o', 'vectordraft:autosave:v1', 100);
     await page.getByText(/无法保存供新标签页恢复的副本/).waitFor();
     await draw('d', 'vectordraft:tab-draft:v1', 200);
@@ -501,8 +507,8 @@ async function verifyTouchWorkspace(browser, url) {
     assert.equal(await page.locator('ul[aria-label="图层列表"] li').count(), 1);
     await page.getByRole('searchbox').fill('');
     await button('决策节点（菱形）').click();
-    await key('Control+c');
-    await key('Control+v');
+    await key('ControlOrMeta+c');
+    await key('ControlOrMeta+v');
     await elementCount(8);
     await key('Delete');
     await elementCount(7);
@@ -550,6 +556,7 @@ async function verifyTouchWorkspace(browser, url) {
     for (let i = 0; i < 6; i++) {
       await action('模板库');
       const library = page.getByRole('dialog', { name: '模板库' });
+      await library.waitFor();
       const cards = library.locator('article');
       assert.equal(await cards.count(), 6);
       const card = cards.nth(i);
@@ -619,6 +626,32 @@ async function verifyTouchWorkspace(browser, url) {
     await key('Control+z');
     await elementCount(saved.elements.length);
     mark('打开空白项目后可撤销并重做，恢复标题、画布、图形和分组');
+    async function dropProjects(files) {
+      const transfer = await page.evaluateHandle(entries => {
+        const data = new DataTransfer();
+        for (const [name, contents] of entries) {
+          data.items.add(new File([contents], name, { type: 'application/json' }));
+        }
+        return data;
+      }, files);
+      try {
+        await canvas.dispatchEvent('drop', { dataTransfer: transfer });
+      } finally {
+        await transfer.dispose();
+      }
+    }
+    const dropped = JSON.stringify({ ...blank, name: '拖入的空白项目' });
+    await dropProjects([['first.vdraft.json', dropped], ['second.vdraft.json', dropped]]);
+    await page.getByRole('alert').filter({ hasText: '请单独拖入一个项目文件' }).waitFor();
+    await elementCount(saved.elements.length);
+    await dropProjects([['drawing.VDRAFT.JSON', dropped]]);
+    await elementCount(0);
+    const title = page.getByRole('textbox', { name: '文档标题' });
+    assert.equal(await title.inputValue(), '拖入的空白项目');
+    await key('Control+z');
+    await elementCount(saved.elements.length);
+    assert.equal(await title.inputValue(), saved.name);
+    mark('拖入单个项目可打开并撤销，拒绝一次拖入多个项目文件');
     await button('导出').click();
     const svg = await fs.readFile(await download(() => button('下载 SVG').click()), 'utf8');
     const svgInfo = await page.evaluate((src) => {

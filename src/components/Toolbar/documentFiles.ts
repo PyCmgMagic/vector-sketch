@@ -1,10 +1,17 @@
+import { filenameForDownload } from '../../core/io/filename';
 import { deserializeDocument, serializeDocument, triggerFileDownload } from '../../core/io/serializer';
 import { useEditorStore } from '../../store/useEditorStore';
 
+let latestRead = 0;
+
 export async function readDocument(file: File, onLoaded: () => void) {
-  const { loadDocument, pushToast } = useEditorStore.getState();
+  const request = ++latestRead;
+  const { loadDocument, pushToast, documentSession } = useEditorStore.getState();
+  const isCurrent = () => request === latestRead && documentSession === useEditorStore.getState().documentSession;
   try {
-    const result = deserializeDocument(await file.text());
+    const text = await file.text();
+    if (!isCurrent()) return;
+    const result = deserializeDocument(text);
     if (!result.ok) {
       pushToast('error', result.error);
       return;
@@ -12,13 +19,13 @@ export async function readDocument(file: File, onLoaded: () => void) {
     loadDocument(result.data);
     onLoaded();
   } catch {
-    pushToast('error', `无法读取「${file.name}」`);
+    if (isCurrent()) pushToast('error', `无法读取「${file.name}」`);
   }
 }
 
 export function saveLocalDocument(): void {
   const { document: doc, pushToast } = useEditorStore.getState();
-  const filename = `${doc.name}.vdraft.json`;
+  const filename = `${filenameForDownload(doc.name)}.vdraft.json`;
   try {
     triggerFileDownload(serializeDocument(doc), filename, 'application/json;charset=utf-8');
     pushToast('success', `已开始下载「${filename}」`);

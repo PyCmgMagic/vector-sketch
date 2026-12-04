@@ -26,6 +26,14 @@ async function desktop(browser) {
   try {
     await page.goto(url); await ui.canvas.waitFor(); await ui.load(fixture());
     const original = await ui.save(); await ui.clearNotices();
+    const minimap = page.getByRole('button', { name: '展开小地图' });
+    const mapArtwork = page.locator('svg[aria-label^="小地图"] > g > rect');
+    assert.equal(await mapArtwork.count(), 0);
+    await minimap.click();
+    assert.equal(await mapArtwork.count(), 2);
+    await page.getByRole('button', { name: '收起小地图' }).click();
+    assert.equal(await mapArtwork.count(), 0);
+
     const point = { x: 630, y: 420 };
     const box = await ui.canvas.boundingBox();
     await page.mouse.move(box.x + point.x, box.y + point.y);

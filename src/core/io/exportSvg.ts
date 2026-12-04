@@ -1,6 +1,8 @@
+import { FONT_FAMILY_STACKS } from '../text/fonts'
+export { FONT_FAMILY_STACKS } from '../text/fonts'
 import type {
   ArrowHead, Bounds, CanvasElement,
-  DocumentSchema, ElementStyle, ExportOptions, FontFamilyKey, Point,
+  DocumentSchema, ElementStyle, ExportOptions, Point,
 } from '../model/types'
 import { computeConnectorBounds, computeConnectorPathPoints, computeConnectorSvgPath } from '../connectors/router'
 import { isConnectableShape } from '../connectors/anchors'
@@ -11,12 +13,6 @@ import { imageSourceError } from '../model/imageSource'
 import { grayscalePaint, toGrayscaleDocument } from './grayscale'
 import { expandFrameSelection, normalizeFrameOrder } from '../frames/membership'
 import { svgOutputSize } from './exportDimensions'
-
-export const FONT_FAMILY_STACKS: Record<FontFamilyKey, string> = {
-  sans: 'Arial, "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
-  serif: 'Georgia, "Songti SC", SimSun, serif',
-  mono: 'Consolas, "Liberation Mono", "Microsoft YaHei", monospace',
-}
 
 const num = (value: number) => String(Number(value.toFixed(6)))
 const point = (p: Point) => `${num(p.x)} ${num(p.y)}`

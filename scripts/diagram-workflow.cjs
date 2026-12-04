@@ -68,7 +68,7 @@ const fixture = () => drawing('课程模块工作流', [
     assert(member(scaled, 'module').width > member(joined, 'module').width);
     near(member(scaled, 'input').width / 130, member(scaled, 'module').width / 500);
     await key('Control+z'); assert.deepEqual((await ui.save()).elements, joined.elements);
-    await frameLayer().click(); await key('Control+c'); await key('Control+v'); await waitCount(9);
+    await frameLayer().click(); await key('ControlOrMeta+c'); await key('ControlOrMeta+v'); await waitCount(9);
     const copies = await ui.save(); const copiedFrame = copies.elements.find(el => el.type === 'frame' && el.id !== 'module');
     assert(copiedFrame); assert.equal(copies.elements.filter(el => el.frameId === copiedFrame.id).length, 3);
     await key('Control+z'); await waitCount(5);
@@ -141,7 +141,11 @@ const fixture = () => drawing('课程模块工作流', [
     assert.equal(await page.getByRole('radiogroup', { name: 'PNG 倍率', exact: true }).count(), 0);
     const target = page.getByRole('spinbutton', { name: '目标宽度', exact: true });
     await target.fill('9000'); assert(await ui.button('下载 PNG').isDisabled());
-    await target.fill('800'); await ui.button('下载 PNG').waitFor({ state: 'visible' });
+    await target.fill('1600');
+    await target.fill('1000');
+    await target.fill('800');
+    const finalPreview = await ui.download(() => ui.button('下载 PNG').click());
+    assert.equal(finalPreview.readUInt32BE(16), 800);
     await ui.clearNotices(); await page.screenshot({ path: path.join(output, 'report-export.png') });
     await page.keyboard.press('Escape'); await ui.button('导出').click();
     assert.equal(await target.inputValue(), '800'); assert(await page.getByRole('radio', { name: 'PNG 位图' }).isChecked());
@@ -153,6 +157,11 @@ const fixture = () => drawing('课程模块工作流', [
     await ui.action('属性面板'); await ui.expand('容器成员');
     await ui.button('导出容器').click();
     const dialog = page.getByRole('dialog', { name: '导出图像' });
+    const preview = dialog.getByRole('img', { name: /导出预览/ });
+    assert(await preview.evaluate(async image => {
+      await image.decode();
+      return image.src.startsWith('blob:') && image.naturalWidth > 0;
+    }));
     const dialogBox = await dialog.boundingBox();
     assert(dialogBox.x >= 0 && dialogBox.x + dialogBox.width <= 390);
     await page.emulateMedia({ reducedMotion: 'reduce' });

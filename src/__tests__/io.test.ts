@@ -53,6 +53,11 @@ describe('文档与草稿', () => {
     expect(deserializeDocument(json)).toEqual({ ok: true, data: doc });
   });
 
+  it('兼容由文本编辑器保存的 UTF-8 BOM 项目文件', () => {
+    const doc = page(caption);
+    expect(deserializeDocument('\uFEFF' + serializeDocument(doc))).toEqual({ ok: true, data: doc });
+  });
+
   it.each([
     ['截断文件', '{"schemaVersion"'],
     ['空文档', 'null'],
@@ -88,7 +93,9 @@ describe('文档与草稿', () => {
     });
     const doc = page(caption);
     saveDraftToStorage(doc);
-    expect(values.get('vectordraft:autosave:v1')).toBe(serializeDocument(doc));
+    const stored = values.get('vectordraft:autosave:v1')!;
+    expect(stored).toBe(JSON.stringify(doc));
+    expect(stored.length).toBeLessThan(serializeDocument(doc).length);
     expect(loadDraftFromStorage()).toEqual(doc);
     clearDraftFromStorage();
     expect(values.size).toBe(0);
@@ -309,6 +316,11 @@ describe('纯净 SVG', () => {
 });
 
 describe('浏览器导出接口', () => {
+  it('已取消的 PNG 任务会在接触 SVG 和浏览器资源前终止', async () => {
+    const signal = AbortSignal.abort();
+    await expect(svgStringToPngBlob('not SVG', 2, signal)).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
   it('浏览器能力缺失时返回可处理的错误', async () => {
     vi.stubGlobal('navigator', undefined);
     await expect(svgStringToPngBlob('<svg/>', 1)).rejects.toThrow();

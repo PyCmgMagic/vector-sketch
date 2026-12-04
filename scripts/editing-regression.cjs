@@ -35,7 +35,7 @@ const closeTo = (actual, expected, message) => assert(Math.abs(actual - expected
     await key('Control+z'); await count(0); await key('Control+Shift+z'); await count(3);
     await ui.action('导入 Mermaid');
     await mermaidSource.fill('flowchart LR\n  A ?? B');
-    await mermaidSource.press('Control+a'); await mermaidSource.press('Control+c'); await mermaidSource.press('Control+v');
+    await mermaidSource.press('ControlOrMeta+a'); await mermaidSource.press('ControlOrMeta+c'); await mermaidSource.press('ControlOrMeta+v');
     assert.equal(await mermaidSource.inputValue(), 'flowchart LR\n  A ?? B');
     await page.getByRole('button', { name: '导入到画布', exact: true }).click();
     await page.getByRole('dialog', { name: '导入 Mermaid' }).getByRole('alert').waitFor();
@@ -74,7 +74,7 @@ const closeTo = (actual, expected, message) => assert(Math.abs(actual - expected
       startBinding: { elementId: 'a', side: 'right' }, endBinding: { elementId: 'b', side: 'left' },
       startHead: 'none', endHead: 'arrow', routeMode: 'straight',
     }]));
-    await key('Control+a'); await key('Control+g');
+    await key('ControlOrMeta+a'); await key('Control+g');
     await ui.action('适应画布'); await ui.clearNotices();
     const before = await ui.save();
     await ui.dragHandle('se', 84, 16);
@@ -93,22 +93,22 @@ const closeTo = (actual, expected, message) => assert(Math.abs(actual - expected
     await ui.clearNotices(); await page.screenshot({ path: path.join(output, 'group-transform.png') });
     console.log('PASS 组合整体缩放、旋转、锚点跟随及单次撤销重做');
 
-    await ui.node('a').click(); await key('Control+c');
-    await key('Control+v'); await count(6); // selecting a grouped member copies the entire graph
+    await ui.node('a').click(); await key('ControlOrMeta+c');
+    await key('ControlOrMeta+v'); await count(6); // selecting a grouped member copies the entire graph
     const outside = await context.newPage();
     await outside.setContent('<textarea aria-label="外部文字"></textarea>');
     await outside.getByRole('textbox').fill('实验数据处理模块');
-    await outside.getByRole('textbox').press('Control+a'); await outside.getByRole('textbox').press('Control+c');
-    await page.bringToFront(); await key('Control+v'); await count(7);
+    await outside.getByRole('textbox').press('ControlOrMeta+a'); await outside.getByRole('textbox').press('ControlOrMeta+c');
+    await page.bringToFront(); await key('ControlOrMeta+v'); await count(7);
     saved = await ui.save(); assert.equal(saved.elements.at(-1).type, 'text');
     assert.equal(saved.elements.at(-1).text, '实验数据处理模块');
     await outside.close();
     await ui.load({ ...before, name: '跨页复制源' });
-    await ui.node('a').click(); await key('Control+c');
+    await ui.node('a').click(); await key('ControlOrMeta+c');
     const second = await context.newPage();
     await second.goto(url); const secondUi = editor(second, output); await secondUi.canvas.waitFor();
     await secondUi.load(drawing('跨页粘贴', []));
-    await secondUi.focusCanvas(); await second.keyboard.press('Control+v');
+    await secondUi.focusCanvas(); await second.keyboard.press('ControlOrMeta+v');
     await secondUi.canvas.locator('[data-element-id][aria-label]').first().waitFor();
     const pasted = await secondUi.save();
     assert.equal(pasted.elements.length, 3);
@@ -168,17 +168,20 @@ const closeTo = (actual, expected, message) => assert(Math.abs(actual - expected
       const files = new DataTransfer();
       const blob = await (await fetch(data)).blob();
       files.items.add(new File([blob], 'drop.png', { type: 'image/png' }));
+      files.items.add(new File([blob], 'second.png', { type: 'image/png' }));
       return files;
     }, pngData);
     const dropArea = await ui.canvas.boundingBox();
     await ui.canvas.dispatchEvent('drop', { dataTransfer: transfer, clientX: dropArea.x + 100, clientY: dropArea.y + 100 });
-    await count(2); await key('Control+z'); await count(1); await transfer.dispose();
+    await count(3); await key('Control+z'); await count(1);
+    await key('Control+Shift+z'); await count(3);
+    await key('Control+z'); await count(1); await transfer.dispose();
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.evaluate(async data => {
       const blob = await (await fetch(data)).blob();
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
     }, pngData);
-    await key('Control+v'); await count(2);
+    await key('ControlOrMeta+v'); await count(2);
     assert((await ui.save()).elements.every(el => el.type === 'image'));
     await key('Control+z'); await count(1);
     console.log('PASS 图片默认保比、原始尺寸、保存重开与彩色/灰度PNG实际像素');
@@ -208,7 +211,7 @@ const closeTo = (actual, expected, message) => assert(Math.abs(actual - expected
     console.log('PASS 图片拖放/系统截图粘贴；第三节点移动触发正交避障、撤销重做与导出路径一致');
 
     await ui.load({ ...before, name: '保存组件' });
-    await key('Control+a');
+    await key('ControlOrMeta+a');
     await ui.showLayers();
     await page.getByRole('tab', { name: '组件库', exact: true }).click();
     const library = page.getByRole('region', { name: '个人组件库', exact: true });

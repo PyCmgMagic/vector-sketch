@@ -5,7 +5,7 @@ import { computeConnectorSvgPath } from '../../core/connectors/router';
 import { getElementCenter } from '../../core/geometry/bounds';
 import { pointsToSmoothSvgPath } from '../../core/geometry/path';
 import { cylinderPaths, documentPath, parallelogramSkew } from '../../core/geometry/shapes';
-import { FONT_FAMILY_STACKS } from '../../core/io/exportSvg';
+import { FONT_FAMILY_STACKS } from '../../core/text/fonts';
 import type { ArrowHead, CanvasElement, Point } from '../../core/model/types';
 import { paint } from './paint';
 import { LINE_HEIGHT, textLayout } from './textLayout';

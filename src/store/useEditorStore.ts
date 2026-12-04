@@ -241,11 +241,18 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       return added;
     },
     addElement(el, options) {
+      get().addElements([el], options);
+    },
+    addElements(incoming, options) {
       const { elements } = get().document;
-      if (elements.some(existing => existing.id === el.id)) return;
-      edit({ elements: [...elements, el] }, {
-        changedIds: new Set([el.id]), recordHistory: options?.recordHistory,
-        selection: options?.select === false ? undefined : [el.id],
+      const newIds = new Set(incoming.map(el => el.id));
+      for (const element of elements) newIds.delete(element.id);
+      const added = incoming.filter(el => newIds.delete(el.id));
+      if (!added.length) return;
+      const ids = added.map(el => el.id);
+      edit({ elements: [...elements, ...added] }, {
+        changedIds: new Set(ids), recordHistory: options?.recordHistory,
+        selection: options?.select === false ? undefined : ids,
       });
     },
     updateElements(ids, updater, options) {
@@ -500,16 +507,21 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
 });
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
-function flushDraft() {
-  if (saveTimer === undefined) return;
+let committedDraft = useEditorStore.getState().document;
+export function retryDraftSave() {
   clearTimeout(saveTimer);
   saveTimer = undefined;
-  const { document, draftSaveStatus } = useEditorStore.getState();
-  const status = saveDraftToStorage(document);
+  const { draftSaveStatus } = useEditorStore.getState();
+  const status = saveDraftToStorage(committedDraft);
   if (status !== draftSaveStatus) useEditorStore.setState({ draftSaveStatus: status });
 }
-const unsubscribe = useEditorStore.subscribe(({ document }, previous) => {
-  if (document === previous.document) return;
+function flushDraft() {
+  if (saveTimer !== undefined) retryDraftSave();
+}
+
+const unsubscribe = useEditorStore.subscribe(({ document, history }) => {
+  if (history.pendingSnapshot !== null || document === committedDraft) return;
+  committedDraft = document;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushDraft, 500);
   if (typeof saveTimer === 'object') saveTimer.unref?.();

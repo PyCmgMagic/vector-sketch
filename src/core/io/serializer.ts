@@ -33,19 +33,19 @@ function saveTabDraft(text: string): boolean {
   return writeDraft(() => globalThis.window?.sessionStorage, TAB_DRAFT_KEY, text)
 }
 
-export function serializeDocument(doc: DocumentSchema): string {
+export function serializeDocument(doc: DocumentSchema, indentation: 0 | 2 = 2): string {
   for (const element of doc.elements) {
     if (element.type !== 'image') continue
     const error = imageSourceError(element.src)
     if (error) throw new Error(error)
   }
-  return JSON.stringify(doc, null, 2)
+  return JSON.stringify(doc, null, indentation)
 }
 
 export function deserializeDocument(jsonText: string): ValidationResult<DocumentSchema> {
   let data: unknown
   try {
-    data = JSON.parse(jsonText)
+    data = JSON.parse(jsonText.replace(/^\uFEFF/u, ''))
   } catch {
     return { ok: false, error: 'JSON 格式错误，请检查文件是否完整。' }
   }
@@ -55,7 +55,7 @@ export function deserializeDocument(jsonText: string): ValidationResult<Document
 export function saveDraftToStorage(doc: DocumentSchema): DraftSaveStatus {
   let text: string
   try {
-    text = serializeDocument(doc)
+    text = serializeDocument(doc, 0)
   } catch {
     return 'failed'
   }
@@ -74,7 +74,7 @@ export function loadDraftFromStorage(): DocumentSchema | null {
 export function restoreDraftForTab(createBlank: () => DocumentSchema): DocumentSchema {
   const doc = loadDraftFromStorage() ?? createBlank()
   // Pin the initial drawing, including a blank canvas, before another tab can update the shared copy.
-  saveTabDraft(serializeDocument(doc))
+  saveTabDraft(serializeDocument(doc, 0))
   return doc
 }
 

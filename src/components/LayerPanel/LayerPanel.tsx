@@ -1,16 +1,16 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, ChevronDown, ChevronRight,
   Folder, FolderOpen, Group, Layers, LayoutGrid, Search, Ungroup, X, type LucideIcon,
 } from 'lucide-react';
 import type { CanvasElement, ElementGroup, ZOrderAction } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
-import { ComponentLibrary } from './ComponentLibrary';
 import { LayerRow, iconButton, layerTypes } from './LayerRow';
 import { reorderSelection } from './layerOrder';
 import { SceneSearchPanel } from '../Search/SceneSearchPanel';
 import { IconButton } from '../UI/IconButton';
 
+const ComponentLibrary = lazy(() => import('./ComponentLibrary').then(module => ({ default: module.ComponentLibrary })));
 const orderButtons: { action: ZOrderAction; label: string; icon: LucideIcon }[] = [
   { action: 'front', label: '置顶', icon: ArrowUpToLine },
   { action: 'forward', label: '上移一层', icon: ArrowUp },
@@ -201,7 +201,7 @@ function PanelContents() {
       </div>
       <section id={prefix + '-panel-library'} role="tabpanel" aria-labelledby={prefix + '-tab-library'}
         hidden={active !== 'library'} className="min-h-0 flex-1 overflow-y-auto">
-        {active === 'library' && <ComponentLibrary />}
+        {active === 'library' && <Suspense fallback={null}><ComponentLibrary /></Suspense>}
       </section>
       <section id={prefix + '-panel-layers'} role="tabpanel" aria-labelledby={prefix + '-tab-layers'}
         hidden={active !== 'layers'} className="flex min-h-0 flex-1 flex-col">

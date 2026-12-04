@@ -1,4 +1,6 @@
-import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { getInitialExportScope } from '../../store/exportModalScope';
+import { filterFilename, filenameForDownload } from '../../core/io/filename';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Clipboard, Download, LoaderCircle } from 'lucide-react';
 import { copyPngToClipboard, copySvgToClipboard, svgStringToPngBlob } from '../../core/io/exportPng';
 import { generateCleanSvg } from '../../core/io/exportSvg';
@@ -9,23 +11,6 @@ import { triggerFileDownload } from '../../core/io/serializer';
 import type { ExportOptions } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
 import { OverlayDialog } from './ShortcutModal';
-
-let initialScope: ExportOptions['scope'] = 'all';
-
-// The store exposes one open flag for both entry points. Keep the menu's
-// requested scope for this opening, including a React StrictMode remount.
-export function openSelectionExport() {
-  const store = useEditorStore.getState();
-  if (store.exportModalOpen) return;
-  initialScope = 'selection';
-  const unsubscribe = useEditorStore.subscribe(state => {
-    if (!state.exportModalOpen) {
-      initialScope = 'all';
-      unsubscribe();
-    }
-  });
-  store.setModalOpen('export', true);
-}
 
 type Option<T> = { value: T; label: string; disabled?: boolean };
 
@@ -75,26 +60,18 @@ function OptionField<T extends string | number>({ legend, options, value, onChan
 
 type Raster = { svg: string; scale: ExportOptions['scale']; result: Blob | Error };
 
-function filterFilename(value: string) {
-  return value.replace(/[<>:"/\\|?*\p{Cc}]/gu, '');
-}
-
-function filenameForDownload(value: string) {
-  const base = value.trim().replace(/[. ]+$/u, '') || '未命名示意图';
-  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(base) ? '_' + base : base;
-}
-
 function ExportForm() {
   const previewErrorId = useId();
+  const previewImage = useRef<HTMLImageElement>(null);
   const doc = useEditorStore(state => state.document);
   const selectedIds = useEditorStore(state => state.selectedIds);
   const setModalOpen = useEditorStore(state => state.setModalOpen);
   const pushToast = useEditorStore(state => state.pushToast);
   const [savedSettings] = useState(readExportSettings);
   const [format, setFormat] = useState<ExportOptions['format']>(savedSettings.format);
-  const [filenameInput, setFilenameInput] = useState(() => filenameForDownload(filterFilename(doc.name)));
+  const [filenameInput, setFilenameInput] = useState(() => filenameForDownload(doc.name));
   const filename = filenameForDownload(filenameInput);
-  const [scope, setScope] = useState<ExportOptions['scope']>(initialScope);
+  const [scope, setScope] = useState<ExportOptions['scope']>(getInitialExportScope);
   const [background, setBackground] = useState<ExportOptions['background']>(savedSettings.background);
   const [scale, setScale] = useState<ExportOptions['scale']>(savedSettings.scale);
   const [grayscale, setGrayscale] = useState(() => useEditorStore.getState().grayscalePreview);
@@ -111,20 +88,40 @@ function ExportForm() {
   const extraMembers = selectedContent.size - new Set(selectedIds).size;
   const exportedElements = useMemo(() => doc.elements.filter(element => element.visible
     && (effectiveScope === 'all' || selectedContent.has(element.id))), [doc.elements, effectiveScope, selectedContent]);
-  const preview = useMemo(() => {
+  const vectorPreview = useMemo(() => {
     try {
       const svg = generateCleanSvg(doc, selectedIds, { scope: effectiveScope, background, padding,
         colorMode: grayscale ? 'grayscale' : 'color', targetWidth });
       const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
       const naturalWidth = Number(root.getAttribute('viewBox')?.split(' ')[2]);
       const dimensions = { width: Number(root.getAttribute('width')), height: Number(root.getAttribute('height')) };
-      const output = format === 'png' ? rasterOutputSize(dimensions, rasterScale) : { ...dimensions, limited: false };
-      return { ok: true as const, svg, uri: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
-        output, factor: output.width / naturalWidth };
+      return { ok: true as const, svg, dimensions, naturalWidth };
     } catch (cause) { return { ok: false as const, error: cause instanceof Error ? cause.message : '无法生成导出预览。' }; }
-  }, [doc, selectedIds, effectiveScope, background, padding, grayscale, targetWidth, format, rasterScale]);
+  }, [doc, selectedIds, effectiveScope, background, padding, grayscale, targetWidth]);
+  const preview = useMemo(() => {
+    if (!vectorPreview.ok) return vectorPreview;
+    try {
+      const { dimensions, naturalWidth, svg } = vectorPreview;
+      const output = format === 'png' ? rasterOutputSize(dimensions, rasterScale) : { ...dimensions, limited: false };
+      return { ok: true as const, svg, output, factor: output.width / naturalWidth };
+    } catch (cause) {
+      return { ok: false as const, error: cause instanceof Error ? cause.message : '无法计算导出尺寸。' };
+    }
+  }, [vectorPreview, format, rasterScale]);
   const svg = preview.ok ? preview.svg : '';
-  const readability = useMemo(() => inspectExportReadability(exportedElements, preview.ok ? preview.factor : 1), [exportedElements, preview]);
+  useEffect(() => {
+    const image = previewImage.current;
+    const win = image?.ownerDocument.defaultView;
+    if (!svg || !image || !win) return;
+    const url = win.URL.createObjectURL(new win.Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+    image.src = url;
+    return () => {
+      image.removeAttribute('src');
+      win.URL.revokeObjectURL(url);
+    };
+  }, [svg]);
+  const exportScale = preview.ok ? preview.factor : 1;
+  const readability = useMemo(() => inspectExportReadability(exportedElements, exportScale), [exportedElements, exportScale]);
 
   useEffect(() => {
     if (targetWidth !== undefined && (!Number.isInteger(targetWidth) || targetWidth < 1 || targetWidth > MAX_EXPORT_EDGE)) return;
@@ -134,14 +131,15 @@ function ExportForm() {
   // Prepare PNG before the click so clipboard.write retains user activation.
   useEffect(() => {
     if (format !== 'png' || !svg) return;
-    let active = true;
-    void svgStringToPngBlob(svg, rasterScale).then(
-      blob => { if (active) setRaster({ svg, scale: rasterScale, result: blob }); },
+    const controller = new AbortController();
+    const { signal } = controller;
+    void svgStringToPngBlob(svg, rasterScale, signal).then(
+      blob => { if (!signal.aborted) setRaster({ svg, scale: rasterScale, result: blob }); },
       (error: unknown) => {
-        if (active) setRaster({ svg, scale: rasterScale, result: error instanceof Error ? error : new Error('PNG 编码失败') });
+        if (!signal.aborted) setRaster({ svg, scale: rasterScale, result: error instanceof Error ? error : new Error('PNG 编码失败') });
       },
     );
-    return () => { active = false; };
+    return () => controller.abort();
   }, [format, svg, rasterScale]);
 
   const pngResult = raster?.svg === svg && raster.scale === rasterScale ? raster.result : null;
@@ -192,7 +190,7 @@ function ExportForm() {
               backgroundImage: 'repeating-conic-gradient(#E2E8F0 0% 25%, transparent 0% 50%)',
               backgroundSize: '16px 16px',
             } : undefined}>
-            {preview.ok && <img src={preview.uri} alt={`${doc.name}的导出预览`} className="h-full max-h-72 w-full object-contain" />}
+            {preview.ok && <img ref={previewImage} alt={`${doc.name}的导出预览`} className="h-full max-h-72 w-full object-contain" />}
           </div>
           {!preview.ok && <p id={previewErrorId} role="alert" className="mt-2 text-xs text-red-600 [[data-theme=dark]_&]:text-red-400">{preview.error}</p>}
           {format === 'png' && pngResult instanceof Error && <p role="alert" className="mt-2 text-xs text-red-600 [[data-theme=dark]_&]:text-red-400">{pngResult.message}</p>}

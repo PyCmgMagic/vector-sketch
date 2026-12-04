@@ -1,24 +1,25 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { CanvasViewport } from './components/Canvas/CanvasViewport';
 import { fitCanvas } from './components/Canvas/fitCanvas';
 import { insertImageFiles } from './components/Canvas/imageImport';
-import { CommandPalette } from './components/Commands/CommandPalette';
-import { InspectorPanel } from './components/Inspector/InspectorPanel';
 import { LayerPanel } from './components/LayerPanel/LayerPanel';
 import { ContextMenu } from './components/Overlays/ContextMenu';
-import { MermaidModal } from './components/Overlays/MermaidModal';
-import { ExportModal } from './components/Overlays/ExportModal';
 import { ShortcutModal } from './components/Overlays/ShortcutModal';
-import { TemplateModal } from './components/Overlays/TemplateModal';
 import { ToastContainer } from './components/Overlays/ToastContainer';
 import { readDocument, saveLocalDocument } from './components/Toolbar/documentFiles';
 import { TopToolbar } from './components/Toolbar/TopToolbar';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
-import { useEditorStore } from './store/useEditorStore';
+import { retryDraftSave, useEditorStore } from './store/useEditorStore';
 import { useCommandPaletteStore } from './store/useCommandPaletteStore';
 import { openSceneSearch } from './store/useSceneSearchStore';
 import { useAppearanceStore } from './store/useAppearanceStore';
 
+const MermaidModal = lazy(() => import('./components/Overlays/MermaidModal').then(module => ({ default: module.MermaidModal })));
+const ExportModal = lazy(() => import('./components/Overlays/ExportModal').then(module => ({ default: module.ExportModal })));
+const TemplateModal = lazy(() => import('./components/Overlays/TemplateModal').then(module => ({ default: module.TemplateModal })));
+
+const InspectorPanel = lazy(() => import('./components/Inspector/InspectorPanel').then(module => ({ default: module.InspectorPanel })));
+const CommandPalette = lazy(() => import('./components/Commands/CommandPalette').then(module => ({ default: module.CommandPalette })));
 const compactScreen = '(max-width: 767px)';
 
 const draftSaveWarnings = {
@@ -34,18 +35,24 @@ function DraftSaveNotice() {
     ? 'absolute inset-x-2 top-2 z-20 mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2 rounded-lg border border-(--border) bg-(--surface) px-3 py-2 text-sm shadow-sm'
     : 'sr-only'}>
     <p role="status">{warning}</p>
-    {warning && <button type="button" onClick={saveLocalDocument}
-      className="rounded-md border border-(--border) px-3 py-1.5 font-medium hover:bg-(--chrome) focus-visible:outline-2 focus-visible:outline-(--primary)">
-      下载项目文件
-    </button>}
+    {warning && <div className="flex flex-wrap gap-2">
+      <button type="button" onClick={retryDraftSave} className="rounded-md px-3 py-1.5 font-medium hover:bg-(--chrome) focus-visible:outline-2 focus-visible:outline-(--primary)">重试自动保存</button>
+      <button type="button" onClick={saveLocalDocument}
+        className="rounded-md border border-(--border) px-3 py-1.5 font-medium hover:bg-(--chrome) focus-visible:outline-2 focus-visible:outline-(--primary)">
+        下载项目文件
+      </button>
+    </div>}
   </div>;
 }
 
 export default function App() {
   const mermaidOpen = useEditorStore(s => s.mermaidModalOpen);
+  const exportOpen = useEditorStore(s => s.exportModalOpen);
+  const templateOpen = useEditorStore(s => s.templateModalOpen);
   const theme = useEditorStore(s => s.document.canvas.theme);
   const selectedCount = useEditorStore(s => s.selectedIds.length);
   const inspectorEnabled = useEditorStore(s => s.rightPanelOpen);
+  const commandPaletteOpen = useCommandPaletteStore(s => s.mounted);
   const accent = useAppearanceStore(s => s.accent);
   const fileInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
@@ -53,6 +60,7 @@ export default function App() {
   const viewport = useRef<HTMLElement>(null);
   const commandButton = useRef<HTMLButtonElement>(null);
   const [canvasSettings, setCanvasSettings] = useState(false);
+  const inspectorVisible = inspectorEnabled && (selectedCount > 0 || canvasSettings);
   useLayoutEffect(() => { document.documentElement.dataset.accent = accent; }, [accent]);
   const toggleCommands = useCallback(() => {
     useEditorStore.getState().setContextMenu(null);
@@ -77,6 +85,7 @@ export default function App() {
     const { width, height } = getCanvasSize();
     if (width && height) fitCanvas(width, height);
   }, [getCanvasSize]);
+  const openProject = useCallback((file: File) => { void readDocument(file, fitContent); }, [fitContent]);
   useKeyboardShortcuts({ onOpen: openFile, onSave: saveLocalDocument, getCanvasSize });
 
   useLayoutEffect(() => {
@@ -138,24 +147,27 @@ export default function App() {
     <div data-theme={theme} className="editor-app relative h-dvh overflow-hidden bg-(--chrome) text-(--ink)">
       <TopToolbar onRequestOpenFile={openFile} onRequestSaveFile={saveLocalDocument} onInsertImage={openImages}
         onTogglePanel={togglePanel} onToggleCommands={toggleCommands} commandButtonRef={commandButton}
-        rightPanelVisible={inspectorEnabled && (selectedCount > 0 || canvasSettings)} />
+        rightPanelVisible={inspectorVisible} />
       <div className="editor-workspace absolute inset-0">
         <LayerPanel />
         <main ref={viewport} aria-label="绘图工作区" className="absolute inset-0 min-w-0">
-          <CanvasViewport />
+          <CanvasViewport onOpenProject={openProject} />
           <DraftSaveNotice />
         </main>
-        <InspectorPanel canvasSettings={canvasSettings} onClose={() => {
-          setCanvasSettings(false);
-          useEditorStore.getState().setPanelOpen('right', false);
-          viewport.current?.querySelector<SVGSVGElement>('[aria-label="矢量绘图画布"]')?.focus();
-        }} />
+        <Suspense fallback={inspectorVisible && <div aria-hidden="true" className="editor-inspector pointer-events-none"
+          data-inspector-mode={selectedCount ? 'object' : 'canvas'} />}>
+          {inspectorVisible && <InspectorPanel canvasSettings={canvasSettings} onClose={() => {
+            setCanvasSettings(false);
+            useEditorStore.getState().setPanelOpen('right', false);
+            viewport.current?.querySelector<SVGSVGElement>('[aria-label="矢量绘图画布"]')?.focus();
+          }} />}
+        </Suspense>
       </div>
       <input ref={fileInput} type="file" hidden accept=".vdraft.json,.json" aria-label="打开绘图文档"
         onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
-          if (file) void readDocument(file, fitContent);
+          if (file) openProject(file);
         }} />
       <input ref={imageInput} type="file" hidden multiple accept="image/*" aria-label="选择图片文件"
         onChange={event => {
@@ -165,11 +177,13 @@ export default function App() {
             void insertImageFiles(files, getCanvasSize());
           }
         }} />
-      {mermaidOpen && <MermaidModal getCanvasSize={getCanvasSize} />}
-      <ExportModal />
-      <TemplateModal onAfterLoad={fitContent} />
+      <Suspense fallback={null}>
+        {mermaidOpen && <MermaidModal getCanvasSize={getCanvasSize} />}
+        {exportOpen && <ExportModal />}
+        {templateOpen && <TemplateModal onAfterLoad={fitContent} />}
+        {commandPaletteOpen && <CommandPalette onSearch={openSceneSearch} getCanvasSize={getCanvasSize} />}
+      </Suspense>
       <ContextMenu />
-      <CommandPalette onSearch={openSceneSearch} getCanvasSize={getCanvasSize} />
       <ShortcutModal />
       <ToastContainer />
     </div>

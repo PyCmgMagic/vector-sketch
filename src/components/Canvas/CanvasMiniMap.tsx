@@ -54,7 +54,7 @@ export function CanvasMiniMap({ elements, viewport, size, onPanningChange, backg
   const pointer = useRef<number | null>(null);
   const mapId = useId();
   const setViewport = useEditorStore(s => s.setViewport);
-  const content = useMemo(() => getUnionBounds(elements.filter(el => el.visible)), [elements]);
+  const content = useMemo(() => expanded ? getUnionBounds(elements.filter(el => el.visible)) : null, [elements, expanded]);
   const view = {
     ...screenToWorld({ x: 0, y: 0 }, viewport),
     width: size.width / viewport.zoom, height: size.height / viewport.zoom,
@@ -112,9 +112,11 @@ export function CanvasMiniMap({ elements, viewport, size, onPanningChange, backg
         onPointerDown={startDrag}
         onPointerMove={event => { if (pointer.current === event.pointerId) panToPointer(event); }}
         onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
-        <g style={{ filter: grayscale ? 'grayscale(1)' : undefined }}><MapArtwork elements={elements} /></g>
-        <rect {...view} fill="var(--canvas-accent)" fillOpacity="0.09" stroke="var(--canvas-accent)" strokeWidth="1.5"
-          vectorEffect="non-scaling-stroke" pointerEvents="none" />
+        {expanded && <>
+          <g style={{ filter: grayscale ? 'grayscale(1)' : undefined }}><MapArtwork elements={elements} /></g>
+          <rect {...view} fill="var(--canvas-accent)" fillOpacity="0.09" stroke="var(--canvas-accent)" strokeWidth="1.5"
+            vectorEffect="non-scaling-stroke" pointerEvents="none" />
+        </>}
       </svg>
       <button type="button" aria-expanded={expanded} aria-controls={mapId}
         aria-label={expanded ? '收起小地图' : '展开小地图'} title={expanded ? '收起小地图' : '展开小地图'}
