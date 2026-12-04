@@ -153,6 +153,11 @@ const fixture = () => drawing('课程模块工作流', [
     await ui.action('属性面板'); await ui.expand('容器成员');
     await ui.button('导出容器').click();
     const dialog = page.getByRole('dialog', { name: '导出图像' });
+    const preview = dialog.getByRole('img', { name: /导出预览/ });
+    assert(await preview.evaluate(async image => {
+      await image.decode();
+      return image.src.startsWith('blob:') && image.naturalWidth > 0;
+    }));
     const dialogBox = await dialog.boundingBox();
     assert(dialogBox.x >= 0 && dialogBox.x + dialogBox.width <= 390);
     await page.emulateMedia({ reducedMotion: 'reduce' });
