@@ -68,7 +68,7 @@ const fixture = () => drawing('课程模块工作流', [
     assert(member(scaled, 'module').width > member(joined, 'module').width);
     near(member(scaled, 'input').width / 130, member(scaled, 'module').width / 500);
     await key('Control+z'); assert.deepEqual((await ui.save()).elements, joined.elements);
-    await frameLayer().click(); await key('Control+c'); await key('Control+v'); await waitCount(9);
+    await frameLayer().click(); await key('ControlOrMeta+c'); await key('ControlOrMeta+v'); await waitCount(9);
     const copies = await ui.save(); const copiedFrame = copies.elements.find(el => el.type === 'frame' && el.id !== 'module');
     assert(copiedFrame); assert.equal(copies.elements.filter(el => el.frameId === copiedFrame.id).length, 3);
     await key('Control+z'); await waitCount(5);

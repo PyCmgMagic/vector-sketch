@@ -501,8 +501,8 @@ async function verifyTouchWorkspace(browser, url) {
     assert.equal(await page.locator('ul[aria-label="图层列表"] li').count(), 1);
     await page.getByRole('searchbox').fill('');
     await button('决策节点（菱形）').click();
-    await key('Control+c');
-    await key('Control+v');
+    await key('ControlOrMeta+c');
+    await key('ControlOrMeta+v');
     await elementCount(8);
     await key('Delete');
     await elementCount(7);
