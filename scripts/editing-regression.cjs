@@ -168,11 +168,14 @@ const closeTo = (actual, expected, message) => assert(Math.abs(actual - expected
       const files = new DataTransfer();
       const blob = await (await fetch(data)).blob();
       files.items.add(new File([blob], 'drop.png', { type: 'image/png' }));
+      files.items.add(new File([blob], 'second.png', { type: 'image/png' }));
       return files;
     }, pngData);
     const dropArea = await ui.canvas.boundingBox();
     await ui.canvas.dispatchEvent('drop', { dataTransfer: transfer, clientX: dropArea.x + 100, clientY: dropArea.y + 100 });
-    await count(2); await key('Control+z'); await count(1); await transfer.dispose();
+    await count(3); await key('Control+z'); await count(1);
+    await key('Control+Shift+z'); await count(3);
+    await key('Control+z'); await count(1); await transfer.dispose();
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.evaluate(async data => {
       const blob = await (await fetch(data)).blob();

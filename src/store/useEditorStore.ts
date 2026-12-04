@@ -241,11 +241,18 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       return added;
     },
     addElement(el, options) {
+      get().addElements([el], options);
+    },
+    addElements(incoming, options) {
       const { elements } = get().document;
-      if (elements.some(existing => existing.id === el.id)) return;
-      edit({ elements: [...elements, el] }, {
-        changedIds: new Set([el.id]), recordHistory: options?.recordHistory,
-        selection: options?.select === false ? undefined : [el.id],
+      const newIds = new Set(incoming.map(el => el.id));
+      for (const element of elements) newIds.delete(element.id);
+      const added = incoming.filter(el => newIds.delete(el.id));
+      if (!added.length) return;
+      const ids = added.map(el => el.id);
+      edit({ elements: [...elements, ...added] }, {
+        changedIds: new Set(ids), recordHistory: options?.recordHistory,
+        selection: options?.select === false ? undefined : ids,
       });
     },
     updateElements(ids, updater, options) {

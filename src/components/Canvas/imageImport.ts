@@ -1,7 +1,7 @@
 import { screenToWorld } from '../../core/geometry/bounds';
 import { createElement } from '../../core/model/factory';
 import { imageSourceError, isImageMimeType, MAX_IMAGE_BYTES } from '../../core/model/imageSource';
-import type { Point } from '../../core/model/types';
+import type { CanvasElement, Point } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
 
 type CanvasSize = { width: number; height: number };
@@ -26,7 +26,7 @@ export function transferredFiles(data: DataTransfer): File[] {
 export async function insertImageFiles(files: File[], size: CanvasSize, screenPoint?: Point) {
   const { documentSession, viewport } = useEditorStore.getState();
   const center = screenToWorld(screenPoint ?? { x: size.width / 2, y: size.height / 2 }, viewport);
-  let inserted = 0;
+  const images: CanvasElement[] = [];
   for (const file of files) {
     const state = useEditorStore.getState();
     if (state.documentSession !== documentSession) return;
@@ -56,20 +56,22 @@ export async function insertImageFiles(files: File[], size: CanvasSize, screenPo
         size.height / viewport.zoom / image.naturalHeight);
       const width = image.naturalWidth * scale;
       const height = image.naturalHeight * scale;
-      const offset = inserted * 16 / viewport.zoom;
+      const offset = images.length * 16 / viewport.zoom;
       const current = useEditorStore.getState();
       if (current.documentSession !== documentSession) return;
-      current.setActiveTool('select');
-      current.setContextMenu(null);
-      current.addElement(createElement('image', {
+      images.push(createElement('image', {
         src, name, width, height, x: center.x - width / 2 + offset, y: center.y - height / 2 + offset,
         originalWidth: image.naturalWidth, originalHeight: image.naturalHeight, aspectLocked: true,
       }));
-      inserted++;
     } catch {
       if (useEditorStore.getState().documentSession === documentSession) {
         state.pushToast('error', `无法读取「${name}」，请选择浏览器可打开的图片。`);
       }
     }
   }
+  const current = useEditorStore.getState();
+  if (!images.length || current.documentSession !== documentSession) return;
+  current.setActiveTool('select');
+  current.setContextMenu(null);
+  current.addElements(images);
 }

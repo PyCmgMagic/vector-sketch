@@ -62,6 +62,7 @@ export interface EditorStoreState {
   // 元素 CRUD Actions
   importFlowchart: (source: string) => CanvasElement[];
   addElement: (el: CanvasElement, options?: { select?: boolean; recordHistory?: boolean }) => void;
+  addElements: (elements: CanvasElement[], options?: { select?: boolean; recordHistory?: boolean }) => void;
   updateElements: (
     ids: string[],
     updater: (el: CanvasElement) => CanvasElement,
