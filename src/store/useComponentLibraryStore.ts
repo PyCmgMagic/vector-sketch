@@ -11,6 +11,7 @@ interface ComponentLibraryState {
   hydrate: () => void;
   add: (name: string, fragment: VectorFragment) => Result;
   rename: (id: string, name: string) => Result;
+  replace: (id: string, fragment: VectorFragment, expected?: LibraryItem) => Result;
   remove: (id: string) => Result;
   importText: (text: string) => Result;
 }
@@ -66,6 +67,19 @@ export const useComponentLibraryStore = create<ComponentLibraryState>((set, get)
       if (!cleanName) return { ok: false, error: '请输入 1 至 80 字的组件名称' };
       if (!get().items.some(item => item.id === id)) return { ok: false, error: '组件已不存在' };
       return commit(get().items.map(item => item.id === id ? { ...item, name: cleanName, updatedAt: new Date().toISOString() } : item));
+    },
+    replace(id, fragment, expected) {
+      const current = get().items.find(item => item.id === id);
+      if (!current) return { ok: false, error: '组件已不存在，请关闭确认框后重新选择' };
+      // A storage event may already have refreshed the library while a user was
+      // reviewing this replacement. Do not overwrite a different revision.
+      if (expected && JSON.stringify(current) !== JSON.stringify(expected)) {
+        return { ok: false, error: '组件已在其他页面更新，请关闭确认框后重新选择' };
+      }
+      const checked = validateFragment(fragment);
+      if (!checked.ok) return checked;
+      return commit(get().items.map(item => item.id === id
+        ? { ...item, fragment: checked.data, updatedAt: new Date().toISOString() } : item));
     },
     remove(id) { return commit(get().items.filter(item => item.id !== id)); },
     importText(text) {

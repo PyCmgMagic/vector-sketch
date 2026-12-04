@@ -7,6 +7,13 @@ export const MAX_LIBRARY_ITEMS = 100;
 export interface LibraryItem { id: string; name: string; updatedAt: string; fragment: VectorFragment }
 export interface LibraryBundle { type: 'vectordraft-library'; version: 1; items: LibraryItem[] }
 
+/** Search names only, preserving the user's existing library order. */
+export function searchLibraryItems(items: readonly LibraryItem[], query: string): readonly LibraryItem[] {
+  const normalize = (text: string) => text.normalize('NFKC').trim().toLowerCase();
+  const needle = normalize(query);
+  return needle ? items.filter(item => normalize(item.name).includes(needle)) : items;
+}
+
 export function validateLibrary(raw: unknown): ValidationResult<LibraryBundle> {
   try {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: '组件包应为对象' };
