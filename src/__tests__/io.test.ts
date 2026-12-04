@@ -108,13 +108,29 @@ describe('文档与草稿', () => {
 });
 
 describe('内置预设', () => {
-  it('提供四套十六组配色，保留极简墨线的透明填充', () => {
-    expect(COLOR_PALETTES.map(p => p.swatches.map(s => [s.stroke, s.fill]))).toEqual([
+  it('保留原有四套十六组配色及极简墨线的透明填充', () => {
+    expect(COLOR_PALETTES.slice(0, 4).map(p => p.swatches.map(s => [s.stroke, s.fill]))).toEqual([
       [['#1E3A8A', '#DBEAFE'], ['#334155', '#F1F5F9'], ['#0F766E', '#CCFBF1'], ['#B45309', '#FEF3C7']],
       [['#2563EB', '#EFF6FF'], ['#DC2626', '#FEF2F2'], ['#059669', '#ECFDF5'], ['#7C3AED', '#F5F3FF']],
       [['#0F172A', '#FFFFFF'], ['#334155', '#F8FAFC'], ['#475569', '#E2E8F0'], ['#0F172A', 'none']],
       [['#4F46E5', '#EEF2FF'], ['#DB2777', '#FDF2F8'], ['#D97706', '#FFFBEB'], ['#0891B2', '#ECFEFF']],
     ]);
+  });
+
+  it.each(COLOR_PALETTES)('$name 的文字在对应填充上满足小字号对比度', palette => {
+    function luminance(hex: string) {
+      expect(hex).toMatch(/^#[0-9a-f]{6}$/i);
+      const channels = [1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16) / 255)
+        .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+      return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+    }
+    for (const swatch of palette.swatches) {
+      expect(swatch.stroke).toMatch(/^#[0-9a-f]{6}$/i);
+      const background = luminance(swatch.fill === 'none' ? '#FFFFFF' : swatch.fill);
+      const foreground = luminance(swatch.textColor);
+      const ratio = (Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05);
+      expect(ratio, `${palette.name} / ${swatch.name}`).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it('提供六套指定模板及筛选分类', () => {

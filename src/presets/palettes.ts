@@ -45,4 +45,59 @@ export const COLOR_PALETTES: ColorPalette[] = [
       { name: '湖蓝', stroke: '#0891B2', fill: '#ECFEFF', textColor: '#155E75' },
     ],
   },
+  {
+    id: 'radix-studio',
+    name: '鸢尾灰（Radix Studio）',
+    description: '取自 Radix Colors 的 Iris、Gray、Plum、Violet 色阶，组合适配工程图',
+    swatches: [
+      { name: '鸢尾', stroke: '#5B5BD6', fill: '#F0F1FE', textColor: '#272962' },
+      { name: '灰墨', stroke: '#646464', fill: '#F0F0F0', textColor: '#202020' },
+      { name: '梅紫', stroke: '#953EA3', fill: '#FBEBFB', textColor: '#53195D' },
+      { name: '雾紫', stroke: '#6550B9', fill: '#F4F0FE', textColor: '#2F265F' },
+    ],
+  },
+  {
+    id: 'happy-hues-12',
+    name: '午夜玫瑰（Happy Hues 12）',
+    description: '取自 Happy Hues 第 12 套色卡，原始色值重新配对用于报告插图',
+    swatches: [
+      { name: '雾紫蓝', stroke: '#232946', fill: '#B8C1EC', textColor: '#232946' },
+      { name: '玫瑰粉', stroke: '#232946', fill: '#EEBBC3', textColor: '#232946' },
+      { name: '午夜蓝', stroke: '#121629', fill: '#232946', textColor: '#FFFFFE' },
+      { name: '瓷白', stroke: '#232946', fill: '#FFFFFE', textColor: '#232946' },
+    ],
+  },
+  {
+    id: 'radix-blueprint',
+    name: '晴蓝工程（Radix Blueprint）',
+    description: 'Radix Blue、Indigo 与 Gray 原始色阶，适合系统结构与技术文档',
+    swatches: [
+      { name: '晴蓝', stroke: '#0D74CE', fill: '#E6F4FE', textColor: '#113264' },
+      { name: '靛青蓝', stroke: '#3A5BC7', fill: '#EDF2FE', textColor: '#1F2D5C' },
+      { name: '雾白', stroke: '#646464', fill: '#F9F9F9', textColor: '#202020' },
+      { name: '深蓝', stroke: '#113264', fill: '#113264', textColor: '#FFFFFF' },
+    ],
+  },
+  {
+    id: 'radix-signal',
+    name: '蓝红对照（Radix Signal）',
+    description: 'Radix Blue、Ruby、Amber 与 Gray 原始色阶，适合方案对比与状态分组',
+    swatches: [
+      { name: '蓝色', stroke: '#0D74CE', fill: '#E6F4FE', textColor: '#113264' },
+      { name: '绯红', stroke: '#CA244D', fill: '#FEEAED', textColor: '#64172B' },
+      { name: '琥珀', stroke: '#AB6400', fill: '#FFF7C2', textColor: '#4F3422' },
+      { name: '中性灰', stroke: '#646464', fill: '#F0F0F0', textColor: '#202020' },
+    ],
+  },
+  {
+    id: 'radix-editorial',
+    name: '琥珀纸稿（Radix Editorial）',
+    description: 'Radix Amber、Gray 与 Ruby 原始色阶，适合汇报重点与黑白层级',
+    swatches: [
+      { name: '炭黑', stroke: '#202020', fill: '#202020', textColor: '#FFFFFF' },
+      { name: '纸白', stroke: '#646464', fill: '#FCFCFC', textColor: '#202020' },
+      { name: '琥珀纸', stroke: '#AB6400', fill: '#FFF7C2', textColor: '#4F3422' },
+      { name: '浅玫瑰', stroke: '#CA244D', fill: '#FFF7F8', textColor: '#64172B' },
+    ],
+  },
 ]
