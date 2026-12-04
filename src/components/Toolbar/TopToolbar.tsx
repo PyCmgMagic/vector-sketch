@@ -1,7 +1,7 @@
 import {
-  ArrowUpRight, Blocks, Circle, CircleHelp, Command, Contrast, Diamond, Ellipsis, FileOutput, FilePlus2, FolderOpen,
-  Grid2X2, Hand, ImagePlus, LayoutTemplate, Magnet, Maximize, Menu, Moon, MousePointer2, PanelLeft,
-  PanelRight, Palette, Pencil, Save, Settings2, Slash, Square, Sun, Type, Workflow,
+  ArrowUpRight, Blocks, Circle, CircleHelp, Command, Contrast, Database, Diamond, Ellipsis, FileOutput, FilePlus2, FileText, FolderOpen,
+  Frame, Grid2X2, Hand, ImagePlus, LayoutTemplate, Magnet, Maximize, Menu, Moon, MousePointer2, PanelLeft,
+  PanelRight, Palette, Pencil, RectangleHorizontal, Save, Settings2, Slash, Square, Sun, Type, Workflow,
   type LucideIcon,
 } from 'lucide-react';
 import { useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type Ref } from 'react';
@@ -12,6 +12,7 @@ import { useCommandPaletteStore } from '../../store/useCommandPaletteStore';
 import { fitCanvas } from '../Canvas/fitCanvas';
 import { IconButton } from '../UI/IconButton';
 import { AppearancePicker } from '../UI/AppearancePicker';
+import { DrawingSettings } from './DrawingSettings';
 import { ToolbarMenu, type ToolbarMenuItem } from './ToolbarMenu';
 
 type ToolbarProps = {
@@ -90,6 +91,8 @@ export function TopToolbar({ onRequestOpenFile, onRequestSaveFile, onInsertImage
   const currentMenu = useRef(menu); currentMenu.current = menu;
   const [appearance, setAppearance] = useState<AppearanceState | null>(null);
   const currentAppearance = useRef(appearance); currentAppearance.current = appearance;
+  const [drawingSettings, setDrawingSettings] = useState<AppearanceState | null>(null);
+  const currentDrawingSettings = useRef(drawingSettings); currentDrawingSettings.current = drawingSettings;
   const menuId = useId();
   const { setActiveTool, updateCanvasSettings, setModalOpen, setLeftPanelTab, setGrayscalePreview } = useEditorStore.getState();
   const dark = canvas.theme === 'dark';
@@ -101,9 +104,14 @@ export function TopToolbar({ onRequestOpenFile, onRequestSaveFile, onInsertImage
     useEditorStore.getState().setContextMenu(null);
     useCommandPaletteStore.getState().completeClose();
     setAppearance(null);
+    setDrawingSettings(null);
     setMenu({ name, anchor, closing: false, restoreFocus: true, focusLast });
   }
   function toggleMenu(name: MenuName, anchor: HTMLButtonElement) {
+    if (name === 'tools' && drawingSettings) {
+      setDrawingSettings({ ...drawingSettings, closing: !drawingSettings.closing, restoreFocus: true });
+      return;
+    }
     if (name === 'view' && appearance) {
       setAppearance({ ...appearance, closing: !appearance.closing, restoreFocus: true });
       return;
@@ -131,6 +139,16 @@ export function TopToolbar({ onRequestOpenFile, onRequestSaveFile, onInsertImage
   function openAppearance() {
     const current = currentMenu.current;
     if (current) setAppearance({ anchor: current.anchor, closing: false, restoreFocus: true });
+  }
+  function openDrawingSettings() {
+    const current = currentMenu.current;
+    if (current) setDrawingSettings({ anchor: current.anchor, closing: false, restoreFocus: true });
+  }
+  function finishDrawingSettingsClose() {
+    const current = currentDrawingSettings.current;
+    if (!current?.closing) return;
+    setDrawingSettings(null);
+    if (current.restoreFocus && mayRestoreFocus(current.anchor, 'editor-drawing-settings')) current.anchor.focus({ preventScroll: true });
   }
   function selectItem(item: ToolbarMenuItem) {
     const current = currentMenu.current;
@@ -180,11 +198,17 @@ export function TopToolbar({ onRequestOpenFile, onRequestSaveFile, onInsertImage
     { id: 'hand', label: '抓手', icon: Hand, shortcut: 'H', mobileOnly: true, checked: activeTool === 'hand', run: () => setActiveTool('hand') },
     { id: 'diamond', label: '菱形', icon: Diamond, shortcut: 'D', checked: activeTool === 'diamond', run: () => setActiveTool('diamond') },
     { id: 'line', label: '直线', icon: Slash, shortcut: 'L', checked: activeTool === 'line', run: () => setActiveTool('line') },
+    { id: 'cylinder', label: '数据库', icon: Database, checked: activeTool === 'cylinder', run: () => setActiveTool('cylinder') },
+    { id: 'parallelogram', label: '输入输出', icon: RectangleHorizontal, checked: activeTool === 'parallelogram', run: () => setActiveTool('parallelogram') },
+    { id: 'document', label: '文档卡片', icon: FileText, checked: activeTool === 'document', run: () => setActiveTool('document') },
+    { id: 'frame', label: '模块容器', icon: Frame, checked: activeTool === 'frame', run: () => setActiveTool('frame') },
     { id: 'image', label: '插入图片', icon: ImagePlus, separatorBefore: true, run: onInsertImage, opensSurface: true },
+    { id: 'drawing-settings', label: '绘图设置', icon: Settings2, run: openDrawingSettings, opensSurface: true },
     { id: 'library', label: '组件库', icon: Blocks, checked: libraryOpen, run: openLibrary, opensSurface: true },
   ];
-  const moreActive = activeTool === 'diamond' || activeTool === 'line' || (compact && activeTool === 'hand');
-  const moreIcon = !moreActive ? Ellipsis : activeTool === 'diamond' ? Diamond : activeTool === 'hand' ? Hand : Slash;
+  const extraTool = extraTools.find(item => item.id === activeTool && (!item.mobileOnly || compact));
+  const moreActive = Boolean(extraTool);
+  const moreIcon = extraTool?.icon ?? Ellipsis;
 
   return <header aria-label="顶部工具栏" data-theme={canvas.theme} className="editor-tools">
     <div role="group" aria-label="文档" className="editor-document-island editor-surface flex min-w-0 items-center gap-1 p-1.5">
@@ -199,13 +223,13 @@ export function TopToolbar({ onRequestOpenFile, onRequestSaveFile, onInsertImage
         onClick={() => setActiveTool(tool)} />)}
       <span className="editor-divider" aria-hidden="true" />
       <IconButton icon={moreIcon} label="更多工具" size="tool" active={moreActive}
-        aria-haspopup="menu" aria-expanded={menu?.name === 'tools' && !menu.closing}
-        aria-controls={menu?.name === 'tools' ? menuId : undefined}
+        aria-haspopup={drawingSettings ? 'dialog' : 'menu'} aria-expanded={drawingSettings ? !drawingSettings.closing : menu?.name === 'tools' && !menu.closing}
+        aria-controls={drawingSettings ? 'editor-drawing-settings' : menu?.name === 'tools' ? menuId : undefined}
         onClick={event => toggleMenu('tools', event.currentTarget)} onKeyDown={event => openWithArrow(event, 'tools')} />
     </div>
     <div role="group" aria-label="工作区" className="editor-actions-island editor-surface flex items-center gap-1 p-1.5">
       <IconButton ref={commandButtonRef} icon={Command} label="命令菜单" shortcut="Ctrl/⌘+K"
-        aria-expanded={commandsOpen} aria-haspopup="dialog" aria-controls="editor-command-palette" onClick={() => { setMenu(null); setAppearance(null); onToggleCommands(); }} />
+        aria-expanded={commandsOpen} aria-haspopup="dialog" aria-controls="editor-command-palette" onClick={() => { setMenu(null); setAppearance(null); setDrawingSettings(null); onToggleCommands(); }} />
       <IconButton icon={PanelLeft} label="图层面板" active={leftOpen} className="editor-desktop-action" onClick={() => onTogglePanel('left')} />
       <IconButton icon={PanelRight} label="属性面板" active={rightPanelVisible} className="editor-desktop-action" onClick={() => onTogglePanel('right')} />
       <IconButton icon={Settings2} label="视图菜单" aria-haspopup={appearance ? 'dialog' : 'menu'}
@@ -224,5 +248,8 @@ export function TopToolbar({ onRequestOpenFile, onRequestSaveFile, onInsertImage
     {appearance && <AppearancePicker anchor={appearance.anchor} closing={appearance.closing} theme={canvas.theme}
       onRequestClose={restoreFocus => setAppearance(current => current ? { ...current, closing: true, restoreFocus } : null)}
       onClosed={finishAppearanceClose} />}
+    {drawingSettings && <DrawingSettings anchor={drawingSettings.anchor} closing={drawingSettings.closing} theme={canvas.theme}
+      onRequestClose={restoreFocus => setDrawingSettings(current => current ? { ...current, closing: true, restoreFocus } : null)}
+      onClosed={finishDrawingSettingsClose} />}
   </header>;
 }

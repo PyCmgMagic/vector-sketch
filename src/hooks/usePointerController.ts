@@ -13,7 +13,7 @@ import { resizeSelection, transformSelection } from '../core/geometry/selectionT
 import type { SelectionCorner, SelectionTransform, SelectionTransformOverlay } from '../core/geometry/selectionTransform';
 import { createRotationGesture, updateRotationGesture, type RotationGesture } from '../core/geometry/rotationGesture';
 import { computeResizedElement, scaleFreehandPoints } from '../core/geometry/transform';
-import { createElement } from '../core/model/factory';
+import { createDrawingElement } from '../components/Canvas/createDrawingElement';
 import type {
   AnchorPoint, Bounds, CanvasElement, ConnectableShapeElement, ConnectorElement, FreehandElement,
   ElementType, Point, ResizeHandle, ViewportState,
@@ -22,6 +22,7 @@ import { computeDragSnap } from '../core/snap/snapEngine';
 import type { DragSnapMemory } from '../core/snap/snapEngine';
 import { useEditorStore } from '../store/useEditorStore';
 import { useCanvasNavigation } from './useCanvasNavigation';
+import { useDrawingPreferencesStore } from '../store/useDrawingPreferencesStore';
 
 type SvgPointer = ReactPointerEvent<SVGSVGElement>;
 type SvgMouse = ReactMouseEvent<SVGSVGElement>;
@@ -90,24 +91,8 @@ function targetElement(target: EventTarget | null) {
   return state().document.elements.find(el => el.id === id && el.visible);
 }
 
-function createCanvasElement(tool: ElementType, bounds: Point & Partial<Bounds>, svg: SVGSVGElement) {
-  const element = createElement(tool, bounds);
-  if (isConnectableShape(element)) return element;
-
-  // The color picker stores sRGB paper colors. Sample the resolved paper so
-  // a dark custom background works with either workbench theme.
-  const rgb = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(getComputedStyle(svg).backgroundColor);
-  if (!rgb) return element;
-  const [r, g, b] = rgb.slice(1).map(channel => {
-    const v = Number(channel) / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  });
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  // Default navy text and blue linework reach 4.5:1 and 3:1 respectively on light paper.
-  if (luminance >= 0.255) return element;
-  const ink = luminance < 0.179 ? '#FFFFFF' : '#000000';
-  return element.type === 'text' ? { ...element, color: ink }
-    : { ...element, style: { ...element.style, stroke: ink } };
+function createCanvasElement(tool: Exclude<ElementType, 'image'>, bounds: Point & Partial<Bounds>) {
+  return createDrawingElement(tool, bounds, state().document.canvas, useDrawingPreferencesStore.getState().presets[tool]);
 }
 
 function nearestAnchor(point: Point, suppress: boolean) {
@@ -336,10 +321,10 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     };
   }, [svgRef, finish, cancelNavigation, navigationIsActive]);
 
-  function placeText(start: Point, target: CanvasElement | undefined, svg: SVGSVGElement) {
+  function placeText(start: Point, target: CanvasElement | undefined) {
     const store = state();
     const editable = target && !target.locked && target.type !== 'freehand';
-    const element = editable ? target : createCanvasElement('text', roundPoint(start), svg);
+    const element = editable ? target : createCanvasElement('text', roundPoint(start));
     if (!editable) store.addElement(element);
     else store.selectElementWithGroup(element.id, { bypassGroup: true });
     store.setActiveTool('select');
@@ -378,11 +363,11 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
       // A second finger can turn a touch tap into navigation. Defer text
       // creation until release so a pinch never leaves an empty text object.
       if (e.pointerType === 'touch') begin({ mode: 'placing-text', target });
-      else placeText(start, target, e.currentTarget);
+      else placeText(start, target);
       return;
     }
     if (tool !== 'select') {
-      const origin = createCanvasElement(tool, { ...start, width: 0, height: 0 }, e.currentTarget);
+      const origin = createCanvasElement(tool, { ...start, width: 0, height: 0 });
       if (isConnector(origin)) {
         const anchor = nearestAnchor(start, e.altKey);
         const point = anchor ? coordinates(anchor) : start;
@@ -588,11 +573,14 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     update(e, true);
     if (g.mode === 'placing-text') {
       finish(false);
-      if (!g.moved) placeText(g.start, g.target, e.currentTarget);
+      if (!g.moved) placeText(g.start, g.target);
       return;
     }
     if (g.mode === 'dragging' && !g.moved && g.clickTarget) state().selectElementWithGroup(g.clickTarget);
+    const created = (g.mode === 'drawing' || (g.mode === 'connecting' && !g.existing))
+      && state().document.elements.some(element => element.id === g.origin.id);
     finish(false);
+    if (created && !useDrawingPreferencesStore.getState().continuousDrawing) state().setActiveTool('select');
   }
 
   function onCancel(e: SvgPointer) {

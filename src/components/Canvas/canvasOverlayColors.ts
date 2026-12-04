@@ -74,8 +74,7 @@ function mostVisible(candidates: readonly string[], paper: RGB) {
   return contrast([0, 0, 0], paper) >= contrast([255, 255, 255], paper) ? '#000000' : '#FFFFFF';
 }
 
-/** Display-only colors: paper alpha is composited over the actual themed canvas. */
-export function getCanvasOverlayColors(background: string, theme: 'light' | 'dark', accent: InterfaceAccent, grayscale = false) {
+function paperColor(background: string, theme: 'light' | 'dark', grayscale = false): RGB {
   const base: RGB = theme === 'dark' ? [17, 17, 17] : [255, 255, 255];
   // A detached Canvas has no inherited text color; resolve this CSS keyword
   // against the editor's actual light/dark ink before asking it to parse.
@@ -83,7 +82,18 @@ export function getCanvasOverlayColors(background: string, theme: 'light' | 'dar
   const rgba: RGBA = readCssColor(source) ?? [base[0], base[1], base[2], 1];
   const gray = rgba[0] * 0.2126 + rgba[1] * 0.7152 + rgba[2] * 0.0722;
   const composite = (index: number) => Math.round((grayscale ? gray : rgba[index]) * rgba[3] + base[index] * (1 - rgba[3]));
-  const paper: RGB = [composite(0), composite(1), composite(2)];
+  return [composite(0), composite(1), composite(2)];
+}
+
+/** Default line/text ink; an explicit drawing preference can override it. */
+export function getCanvasCreationInk(background: string, theme: 'light' | 'dark'): string | undefined {
+  const light = luminance(paperColor(background, theme));
+  return light >= 0.255 ? undefined : light < 0.179 ? '#FFFFFF' : '#000000';
+}
+
+/** Display-only colors: paper alpha is composited over the actual themed canvas. */
+export function getCanvasOverlayColors(background: string, theme: 'light' | 'dark', accent: InterfaceAccent, grayscale = false) {
+  const paper = paperColor(background, theme, grayscale);
   const palette = INTERFACE_PALETTES.find(candidate => candidate.id === accent) ?? INTERFACE_PALETTES[0];
   return {
     accent: mostVisible([palette.light.primary, palette.dark.primary], paper),
