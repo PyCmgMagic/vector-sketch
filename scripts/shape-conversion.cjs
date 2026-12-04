@@ -131,7 +131,10 @@ async function verify(url) {
     await query.press('Escape'); await palette.waitFor({ state: 'detached' });
     await ui.button('a（菱形）').click(); await ui.action('切换到暗色主题');
     await page.setViewportSize({ width: 390, height: 844 });
-    if (!(await field().isVisible())) await ui.action('属性面板');
+    // Crossing into compact mode closes desktop panels in a media-query event.
+    // Wait for that observable transition before opening the mobile inspector.
+    await page.getByRole('complementary', { name: '属性检视器' }).waitFor({ state: 'detached' });
+    await ui.action('属性面板');
     await field().selectOption('cylinder');
     assert.equal(await field().inputValue(), 'cylinder');
     const bounds = await field().boundingBox();
@@ -149,7 +152,7 @@ async function verify(url) {
 (async () => {
   if (process.argv[2]) { await verify(process.argv[2]); return; }
   const { preview } = await import('vite');
-  const server = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: true } });
+  const server = await preview({ preview: { host: '127.0.0.1', port: 5197, strictPort: false } });
   try {
     const address = server.httpServer.address();
     if (!address || typeof address === 'string') throw new Error('Preview server did not bind a port');
