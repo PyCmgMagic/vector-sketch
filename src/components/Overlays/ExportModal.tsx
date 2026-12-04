@@ -88,17 +88,26 @@ function ExportForm() {
   const extraMembers = selectedContent.size - new Set(selectedIds).size;
   const exportedElements = useMemo(() => doc.elements.filter(element => element.visible
     && (effectiveScope === 'all' || selectedContent.has(element.id))), [doc.elements, effectiveScope, selectedContent]);
-  const preview = useMemo(() => {
+  const vectorPreview = useMemo(() => {
     try {
       const svg = generateCleanSvg(doc, selectedIds, { scope: effectiveScope, background, padding,
         colorMode: grayscale ? 'grayscale' : 'color', targetWidth });
       const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
       const naturalWidth = Number(root.getAttribute('viewBox')?.split(' ')[2]);
       const dimensions = { width: Number(root.getAttribute('width')), height: Number(root.getAttribute('height')) };
+      return { ok: true as const, svg, dimensions, naturalWidth };
+    } catch (cause) { return { ok: false as const, error: cause instanceof Error ? cause.message : '无法生成导出预览。' }; }
+  }, [doc, selectedIds, effectiveScope, background, padding, grayscale, targetWidth]);
+  const preview = useMemo(() => {
+    if (!vectorPreview.ok) return vectorPreview;
+    try {
+      const { dimensions, naturalWidth, svg } = vectorPreview;
       const output = format === 'png' ? rasterOutputSize(dimensions, rasterScale) : { ...dimensions, limited: false };
       return { ok: true as const, svg, output, factor: output.width / naturalWidth };
-    } catch (cause) { return { ok: false as const, error: cause instanceof Error ? cause.message : '无法生成导出预览。' }; }
-  }, [doc, selectedIds, effectiveScope, background, padding, grayscale, targetWidth, format, rasterScale]);
+    } catch (cause) {
+      return { ok: false as const, error: cause instanceof Error ? cause.message : '无法计算导出尺寸。' };
+    }
+  }, [vectorPreview, format, rasterScale]);
   const svg = preview.ok ? preview.svg : '';
   useEffect(() => {
     const image = previewImage.current;
@@ -111,7 +120,8 @@ function ExportForm() {
       win.URL.revokeObjectURL(url);
     };
   }, [svg]);
-  const readability = useMemo(() => inspectExportReadability(exportedElements, preview.ok ? preview.factor : 1), [exportedElements, preview]);
+  const exportScale = preview.ok ? preview.factor : 1;
+  const readability = useMemo(() => inspectExportReadability(exportedElements, exportScale), [exportedElements, exportScale]);
 
   useEffect(() => {
     if (targetWidth !== undefined && (!Number.isInteger(targetWidth) || targetWidth < 1 || targetWidth > MAX_EXPORT_EDGE)) return;
