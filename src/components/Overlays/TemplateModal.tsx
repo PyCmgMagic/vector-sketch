@@ -1,5 +1,5 @@
 import { ArrowUpRight } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { generateCleanSvg } from '../../core/io/exportSvg';
 import type { DiagramTemplate } from '../../core/model/types';
 import { DIAGRAM_TEMPLATES } from '../../presets/templates';
@@ -11,21 +11,25 @@ for (const { category } of DIAGRAM_TEMPLATES) {
   categoryCounts.set(category, (categoryCounts.get(category) ?? 0) + 1);
 }
 
+const previews = new Map<string, string>();
+
+function templatePreview(template: DiagramTemplate): string {
+  const cached = previews.get(template.id);
+  if (cached) return cached;
+  const svg = generateCleanSvg(template.document, [], { scope: 'all', background: 'canvas', padding: 16 });
+  const preview = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  previews.set(template.id, preview);
+  return preview;
+}
+
 function TemplateCard({ template, onLoad }: {
   template: DiagramTemplate;
   onLoad: (template: DiagramTemplate) => void;
 }) {
-  const preview = useMemo(() => {
-    const svg = generateCleanSvg(template.document, [], {
-      scope: 'all', background: 'canvas', padding: 16,
-    });
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  }, [template]);
-
   return (
     <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-(--border) bg-(--surface)">
       <div className="border-b border-(--border) bg-white p-3">
-        <img src={preview} alt={`${template.name}预览`} className="h-36 w-full object-contain" />
+        <img src={templatePreview(template)} loading="lazy" decoding="async" alt={`${template.name}预览`} className="h-36 w-full object-contain" />
       </div>
       <div className="flex flex-1 flex-col items-start gap-2 p-4">
         <span className="rounded-md border border-(--border) bg-(--chrome) px-2 py-0.5 text-xs font-medium">
