@@ -183,6 +183,12 @@ async function verifyDraftFailureNotice(browser, url) {
     const saved = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
     assert.equal(saved.elements.length, 1);
     assert.equal(saved.elements[0].type, 'rect');
+    await canvas.evaluate(node => { delete node.ownerDocument.documentElement.dataset.blockDraftKey; });
+    await page.getByRole('button', { name: '重试自动保存' }).click();
+    await warning.waitFor({ state: 'hidden' });
+    await page.reload();
+    await canvas.locator('[data-element-id]').first().waitFor();
+
     await draw('o', 'vectordraft:autosave:v1', 100);
     await page.getByText(/无法保存供新标签页恢复的副本/).waitFor();
     await draw('d', 'vectordraft:tab-draft:v1', 200);

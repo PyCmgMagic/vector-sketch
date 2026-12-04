@@ -11,7 +11,7 @@ import { ToastContainer } from './components/Overlays/ToastContainer';
 import { readDocument, saveLocalDocument } from './components/Toolbar/documentFiles';
 import { TopToolbar } from './components/Toolbar/TopToolbar';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
-import { useEditorStore } from './store/useEditorStore';
+import { retryDraftSave, useEditorStore } from './store/useEditorStore';
 import { useCommandPaletteStore } from './store/useCommandPaletteStore';
 import { openSceneSearch } from './store/useSceneSearchStore';
 import { useAppearanceStore } from './store/useAppearanceStore';
@@ -35,10 +35,13 @@ function DraftSaveNotice() {
     ? 'absolute inset-x-2 top-2 z-20 mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2 rounded-lg border border-(--border) bg-(--surface) px-3 py-2 text-sm shadow-sm'
     : 'sr-only'}>
     <p role="status">{warning}</p>
-    {warning && <button type="button" onClick={saveLocalDocument}
-      className="rounded-md border border-(--border) px-3 py-1.5 font-medium hover:bg-(--chrome) focus-visible:outline-2 focus-visible:outline-(--primary)">
-      下载项目文件
-    </button>}
+    {warning && <div className="flex flex-wrap gap-2">
+      <button type="button" onClick={retryDraftSave} className="rounded-md px-3 py-1.5 font-medium hover:bg-(--chrome) focus-visible:outline-2 focus-visible:outline-(--primary)">重试自动保存</button>
+      <button type="button" onClick={saveLocalDocument}
+        className="rounded-md border border-(--border) px-3 py-1.5 font-medium hover:bg-(--chrome) focus-visible:outline-2 focus-visible:outline-(--primary)">
+        下载项目文件
+      </button>
+    </div>}
   </div>;
 }
 

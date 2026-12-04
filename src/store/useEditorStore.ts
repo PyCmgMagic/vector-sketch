@@ -500,14 +500,17 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
 });
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
-function flushDraft() {
-  if (saveTimer === undefined) return;
+export function retryDraftSave() {
   clearTimeout(saveTimer);
   saveTimer = undefined;
   const { document, draftSaveStatus } = useEditorStore.getState();
   const status = saveDraftToStorage(document);
   if (status !== draftSaveStatus) useEditorStore.setState({ draftSaveStatus: status });
 }
+function flushDraft() {
+  if (saveTimer !== undefined) retryDraftSave();
+}
+
 const unsubscribe = useEditorStore.subscribe(({ document }, previous) => {
   if (document === previous.document) return;
   clearTimeout(saveTimer);
