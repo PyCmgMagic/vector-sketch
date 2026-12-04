@@ -40,7 +40,7 @@ export function CanvasViewport() {
   const svg = useRef<SVGSVGElement>(null);
   const markerPrefix = useId();
   const gridId = markerPrefix + '-grid';
-  const { handlers, mode, cursor, worldPoint, marquee, draft, rotationAngle, selectionTransformOverlay } = usePointerController(svg);
+  const { handlers, mode, cursor, worldPoint, marquee, draft, rotationAngle, selectionTransformOverlay, transformFromCenter } = usePointerController(svg);
   const doc = useEditorStore(s => s.document);
   const { canvas, elements } = doc;
   const grayscale = useEditorStore(s => s.grayscalePreview);
@@ -53,6 +53,7 @@ export function CanvasViewport() {
     return {
       '--canvas-accent': colors.accent,
       '--canvas-surface': colors.surface,
+      '--canvas-ink': colors.ink,
       '--canvas-guide': colors.guide,
     } as CSSProperties;
   }, [paperColor, canvas.theme, accent, grayscale]);
@@ -142,6 +143,7 @@ export function CanvasViewport() {
           <SearchHighlight />
           {tool === 'select' && !editing && (
             <SelectionOverlay elements={elements} selectedIds={selectedIds} zoom={zoom} rotationAngle={rotationAngle}
+              transformMode={mode} fromCenter={transformFromCenter}
               selectionTransformOverlay={selectionTransformOverlay} />
           )}
           {showAnchors && <AnchorsOverlay elements={elements} hoveredAnchor={hoveredAnchor} zoom={zoom} />}

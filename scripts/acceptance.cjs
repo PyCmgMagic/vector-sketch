@@ -465,11 +465,10 @@ async function verifyTouchWorkspace(browser, url) {
     await dragHandle('se', 36, 45);
     const fixedAfter = await center(canvas.locator('[data-handle="nw"]'));
     const drift = Math.hypot(fixedAfter[0] - fixedBefore[0], fixedAfter[1] - fixedBefore[1]);
-    // Committing the resize rounds the world-space position and size separately at 100% zoom.
-    assert(drift <= Math.SQRT2 + 0.05, 'rounded resize anchor drift: ' + drift);
+    assert(drift < 0.05, 'precise resize keeps the fixed anchor: ' + drift);
     const rotated = (await save()).elements.find((e) => e.type === 'rect');
     assert(Math.abs(rotated.rotation) > 1 && rotated.width !== 140);
-    assert([rotated.x, rotated.y, rotated.width, rotated.height, rotated.rotation].every(Number.isInteger));
+    assert([rotated.x, rotated.y, rotated.width, rotated.height, rotated.rotation].every(Number.isFinite));
     mark('旋转与对角固定缩放，屏幕漂移 ' + drift.toFixed(6) + ' px');
     await button(/（矩形）$/).click();
     await button(/（椭圆）$/).click({ modifiers: ['Shift'] });

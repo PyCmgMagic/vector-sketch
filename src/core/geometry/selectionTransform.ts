@@ -15,11 +15,14 @@ export interface SelectionTransformOverlay {
 
 // A uniform transform is representable by every element, including shapes that
 // are already rotated. Independent X/Y scaling would require unsupported skew.
-export function resizeSelection(bounds: Bounds, handle: SelectionCorner, delta: Point) {
+export function resizeSelection(bounds: Bounds, handle: SelectionCorner, delta: Point, options: { fromCenter?: boolean } = {}) {
   const west = handle.includes('w');
   const north = handle.includes('n');
-  const pivot = { x: bounds.x + (west ? bounds.width : 0), y: bounds.y + (north ? bounds.height : 0) };
-  const span = { x: bounds.width * (west ? -1 : 1), y: bounds.height * (north ? -1 : 1) };
+  const pivot = options.fromCenter
+    ? { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
+    : { x: bounds.x + (west ? bounds.width : 0), y: bounds.y + (north ? bounds.height : 0) };
+  const spanFactor = options.fromCenter ? 0.5 : 1;
+  const span = { x: bounds.width * (west ? -1 : 1) * spanFactor, y: bounds.height * (north ? -1 : 1) * spanFactor };
   const lengthSquared = span.x ** 2 + span.y ** 2;
   const minimum = Math.min(1, 12 / Math.max(bounds.width, bounds.height));
   const scale = lengthSquared === 0 ? 1

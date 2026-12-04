@@ -1,0 +1,23 @@
+.selection-handle-touch-target {
+  display: none;
+}
+
+.selection-transform-hud-text {
+  font-family: "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (pointer: coarse) {
+  .selection-handle-pointer-target,
+  .selection-handle-compact-hidden {
+    display: none;
+  }
+
+  .selection-handle-touch-target {
+    display: block;
+  }
+
+  .selection-extension-target {
+    r: 14px;
+  }
+}

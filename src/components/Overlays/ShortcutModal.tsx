@@ -172,7 +172,7 @@ export function ShortcutModal() {
           ['移动 1 px', ['↑ ↓ ← →']], ['移动 10 px', ['Shift', '方向键']],
           ['锁定水平或垂直拖动', ['Shift', '拖动']],
           ['等比缩放或按 15° / 45° 吸附', ['Shift']],
-          ['从中心绘制或临时关闭吸附', ['Alt']],
+          ['从中心绘制／缩放，移动时关闭吸附', ['Alt']],
         ]} />
         <ShortcutGroup title="层级与成组" icon={<Layers size={16} />} rows={[
           ['上移一层', [mod, ']']], ['下移一层', [mod, '[']],

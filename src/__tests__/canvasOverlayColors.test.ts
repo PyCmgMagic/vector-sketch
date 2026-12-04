@@ -22,6 +22,7 @@ describe('画布覆盖层独立于 UI 主题', () => {
         const colors = getCanvasOverlayColors(paper, theme, palette.id);
         expect(contrast(colors.accent, paper), `${palette.id}/${theme}/${paper}`).toBeGreaterThanOrEqual(3);
         expect(contrast(colors.guide, paper)).toBeGreaterThanOrEqual(3);
+        expect(contrast(colors.ink, colors.surface), 'HUD text contrast').toBeGreaterThanOrEqual(4.5);
         expect(colors.surface).toBe(paper);
       }
     }

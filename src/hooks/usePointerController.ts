@@ -11,7 +11,8 @@ import {
 import { normalizeFreehandPoints } from '../core/geometry/path';
 import { resizeSelection, transformSelection } from '../core/geometry/selectionTransform';
 import type { SelectionCorner, SelectionTransform, SelectionTransformOverlay } from '../core/geometry/selectionTransform';
-import { computeResizedElement, computeRotationAngle, scaleFreehandPoints } from '../core/geometry/transform';
+import { createRotationGesture, updateRotationGesture, type RotationGesture } from '../core/geometry/rotationGesture';
+import { computeResizedElement, scaleFreehandPoints } from '../core/geometry/transform';
 import { createElement } from '../core/model/factory';
 import type {
   AnchorPoint, Bounds, CanvasElement, ConnectableShapeElement, ConnectorElement, FreehandElement,
@@ -36,10 +37,10 @@ type GestureData =
   | { mode: 'dragging'; bounds: Bounds; others: CanvasElement[]; applied: Point; clickTarget: string | null;
       axis: 'x' | 'y' | null; snapMemory?: DragSnapMemory }
   | { mode: 'resizing-selection'; origins: CanvasElement[]; ids: string[]; bounds: Bounds; handle: SelectionCorner }
-  | { mode: 'rotating-selection'; origins: CanvasElement[]; ids: string[]; bounds: Bounds; startAngle: number }
+  | { mode: 'rotating-selection'; origins: CanvasElement[]; ids: string[]; bounds: Bounds; rotation: RotationGesture }
   | { mode: 'moving-label'; origin: ConnectorElement; startOffset: Point }
   | { mode: 'resizing'; origin: CanvasElement; handle: ResizeHandle }
-  | { mode: 'rotating'; origin: CanvasElement; angleOffset: number };
+  | { mode: 'rotating'; origin: CanvasElement; rotation: RotationGesture };
 
 type Gesture = GestureData & {
   pointerId: number;
@@ -172,9 +173,9 @@ function transformedEndpoints(origin: ConnectorElement, start: Point, end: Point
   };
 }
 
-function resizeElement(origin: CanvasElement, handle: ResizeHandle, delta: Point, keepAspect: boolean) {
+function resizeElement(origin: CanvasElement, handle: ResizeHandle, delta: Point, keepAspect: boolean, fromCenter: boolean) {
   const before = isConnector(origin) ? connectorBox(origin) : origin;
-  const box = computeResizedElement(before, handle, delta, { keepAspect });
+  const box = computeResizedElement(before, handle, delta, { keepAspect, fromCenter });
   if (isConnector(origin)) {
     function map(point: Point, end: number) {
       return {
@@ -225,6 +226,8 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
   const [marquee, setMarquee] = useState<Bounds | null>(null);
   const [screen, setScreen] = useState<Point | null>(null);
   const [rotationAngle, setRotationAngle] = useState<number | null>(null);
+  const [transformFromCenter, setTransformFromCenter] = useState(false);
+  const [transformCursor, setTransformCursor] = useState<string | null>(null);
   const [selectionTransformOverlay, setSelectionTransformOverlay] = useState<SelectionTransformOverlay | null>(null);
 
   const finish = useCallback((cancel: boolean) => {
@@ -246,6 +249,8 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     setDraft(null);
     setMarquee(null);
     setRotationAngle(null);
+    setTransformFromCenter(false);
+    setTransformCursor(null);
     setSelectionTransformOverlay(null);
     setGestureMode('idle');
   }, [svgRef]);
@@ -359,6 +364,11 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
         ownsTransaction: false, threshold: e.pointerType === 'touch' ? 6 : 3 };
       e.currentTarget.setPointerCapture(e.pointerId);
       setGestureMode(data.mode);
+      const resizing = data.mode === 'resizing' || data.mode === 'resizing-selection';
+      const rotating = data.mode === 'rotating' || data.mode === 'rotating-selection';
+      const handleCursor = e.target instanceof Element ? e.target.closest('[data-handle]')?.getAttribute('cursor') : null;
+      setTransformCursor(rotating ? 'grabbing' : resizing ? handleCursor ?? 'nwse-resize' : null);
+      setTransformFromCenter(resizing && e.altKey);
     }
     if (e.button === 1 || tool === 'hand' || space.current) {
       begin({ mode: 'panning', viewport: store.viewport });
@@ -393,7 +403,8 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
       if (!bounds) return;
       const ids = movable.map(el => el.id);
       if (handle === 'rotate') {
-        begin({ mode: 'rotating-selection', origins, ids, bounds, startAngle: computeRotationAngle(getElementCenter(bounds), start) });
+        begin({ mode: 'rotating-selection', origins, ids, bounds,
+          rotation: createRotationGesture(getElementCenter(bounds), start, 0, store.viewport.zoom) });
         setRotationAngle(0);
       } else if (handle === 'nw' || handle === 'ne' || handle === 'sw' || handle === 'se') {
         begin({ mode: 'resizing-selection', origins, ids, bounds, handle });
@@ -412,7 +423,8 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
         begin({ mode: 'connecting', origin, endpoint: handle, existing: true });
       } else if (handle === 'rotate') {
         const box = isConnector(origin) ? connectorBox(origin) : origin;
-        begin({ mode: 'rotating', origin, angleOffset: box.rotation - computeRotationAngle(getElementCenter(box), start) });
+        begin({ mode: 'rotating', origin,
+          rotation: createRotationGesture(getElementCenter(box), start, box.rotation, store.viewport.zoom) });
         setRotationAngle(box.rotation);
       } else if (isHandle(handle)) begin({ mode: 'resizing', origin, handle });
       return;
@@ -423,7 +435,7 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
       return;
     }
     const alreadySelected = store.selectedIds.includes(target.id);
-    if (!alreadySelected) {
+    if (!alreadySelected || e.shiftKey) {
       store.selectElementWithGroup(target.id, { additive: e.shiftKey });
     }
     if (target.locked) return;
@@ -522,29 +534,27 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
       }
       case 'resizing': {
         const keepAspect = e.shiftKey || (g.origin.type === 'image' && g.origin.aspectLocked !== false);
-        const next = resizeElement(g.origin, g.handle, delta, keepAspect);
-        store.updateElements([next.id], () => {
-          if (!final) return next;
-          // Rounding width and height independently would distort the locked ratio.
-          if (next.type === 'image' && keepAspect) return next;
-          const rounded = roundElementGeometry(next);
-          return rounded.type === 'freehand' ? { ...rounded, points: rounded.points.map(roundPoint) } : rounded;
-        }, duringTransform);
+        const next = resizeElement(g.origin, g.handle, delta, keepAspect, e.altKey);
+        setTransformFromCenter(e.altKey);
+        // Keep the live geometry on release: independent rounding distorts the
+        // aspect ratio and moves the fixed anchor, especially at high zoom.
+        store.updateElements([next.id], () => next, duringTransform);
         break;
       }
       case 'resizing-selection':
       case 'rotating-selection': {
         let transform: SelectionTransform;
         if (g.mode === 'resizing-selection') {
-          const resized = resizeSelection(g.bounds, g.handle, delta);
+          const resized = resizeSelection(g.bounds, g.handle, delta, { fromCenter: e.altKey });
+          setTransformFromCenter(e.altKey);
           transform = resized.transform;
           setSelectionTransformOverlay({ bounds: resized.bounds, rotation: 0 });
         } else {
           const center = getElementCenter(g.bounds);
-          let angle = (computeRotationAngle(center, world) - g.startAngle + 540) % 360 - 180;
-          if (e.shiftKey) angle = Math.round(angle / 15) * 15;
+          g.rotation = updateRotationGesture(g.rotation, world, { zoom: store.viewport.zoom, snap: e.shiftKey });
+          const angle = g.rotation.delta;
           transform = { pivot: center, rotation: angle };
-          setRotationAngle((angle + 360) % 360);
+          setRotationAngle(angle);
           setSelectionTransformOverlay({ bounds: g.bounds, rotation: angle });
         }
         const transformed = new Map(transformSelection(g.origins, g.ids, transform).map(el => [el.id, el]));
@@ -554,17 +564,16 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
       case 'rotating': {
         const box = isConnector(g.origin) ? connectorBox(g.origin) : g.origin;
         const center = getElementCenter(box);
-        const corrected = rotatePoint(world, center, g.angleOffset);
-        const angle = computeRotationAngle(center, corrected, { snapDeg: e.shiftKey ? 15 : undefined });
+        g.rotation = updateRotationGesture(g.rotation, world, { zoom: store.viewport.zoom, snap: e.shiftKey });
+        const angle = ((g.rotation.angle % 360) + 360) % 360;
         const origin = g.origin;
         const next = isConnector(origin)
           ? { ...transformedEndpoints(origin, rotatePoint(origin.startPoint, center, angle), rotatePoint(origin.endPoint, center, angle)),
             ...(origin.labelOffset ? { labelOffset: transformLabelOffset(origin.labelOffset, 1, 1, angle) } : {}),
           }
           : { ...origin, rotation: angle };
-        store.updateElements([next.id], () => !final ? next : isConnector(next) ? roundElementGeometry(next)
-          : { ...next, rotation: roundCoord(next.rotation) }, duringTransform);
-        setRotationAngle(angle);
+        store.updateElements([next.id], () => next, duringTransform);
+        setRotationAngle(g.rotation.angle);
         break;
       }
     }
@@ -616,10 +625,11 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
   }
 
   const mode: PointerMode = editing ? 'editing-text' : gestureMode;
-  const cursor = mode === 'panning' || mode === 'pinching' ? 'grabbing' : activeTool === 'hand' || spaceDown ? 'grab'
-    : mode === 'dragging' ? 'move' : activeTool === 'text' ? 'text' : activeTool === 'select' ? 'default' : 'crosshair';
+  const cursor = transformCursor ?? (mode === 'panning' || mode === 'pinching' ? 'grabbing' : activeTool === 'hand' || spaceDown ? 'grab'
+    : mode === 'dragging' ? 'move' : activeTool === 'text' ? 'text' : activeTool === 'select' ? 'default' : 'crosshair');
   return {
-    mode, draft, marquee, rotationAngle, selectionTransformOverlay, worldPoint: screen && screenToWorld(screen, viewport), cursor,
+    mode, draft, marquee, rotationAngle, selectionTransformOverlay, transformFromCenter,
+    worldPoint: screen && screenToWorld(screen, viewport), cursor,
     handlers: {
       onPointerDown, onPointerMove: (e: SvgPointer) => { if (!navigation.onPointerMove(e)) update(e, false); }, onPointerUp,
       onPointerCancel: onCancel,

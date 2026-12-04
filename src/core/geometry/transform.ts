@@ -19,10 +19,12 @@ export function computeResizedElement(
   origin: Bounds & { rotation: number },
   handle: ResizeHandle,
   worldDelta: Point,
-  options: { keepAspect?: boolean; minSize?: number } = {},
+  options: { keepAspect?: boolean; minSize?: number; fromCenter?: boolean } = {},
 ): Bounds {
   const direction = handleDirections[handle];
   const delta = rotatePoint(worldDelta, zero, -origin.rotation);
+  // A handle moves only half the size change when the center is fixed.
+  const changeMultiplier = options.fromCenter ? 2 : 1;
   const minSize = Math.max(0, options.minSize ?? 12);
   let { width, height } = origin;
 
@@ -30,20 +32,20 @@ export function computeResizedElement(
     // Project the drag onto the path the constrained handle can actually follow.
     const spanX = direction.x * width;
     const spanY = direction.y * height;
-    const scaleDelta = (delta.x * spanX + delta.y * spanY) / (spanX * spanX + spanY * spanY);
+    const scaleDelta = changeMultiplier * (delta.x * spanX + delta.y * spanY) / (spanX * spanX + spanY * spanY);
     const scale = Math.max(1 + scaleDelta, minSize / width, minSize / height);
     width = Math.max(minSize, width * scale);
     height = Math.max(minSize, height * scale);
   } else {
-    if (direction.x !== 0) width = Math.max(minSize, width + direction.x * delta.x);
-    if (direction.y !== 0) height = Math.max(minSize, height + direction.y * delta.y);
+    if (direction.x !== 0) width = Math.max(minSize, width + direction.x * delta.x * changeMultiplier);
+    if (direction.y !== 0) height = Math.max(minSize, height + direction.y * delta.y * changeMultiplier);
   }
 
   // The fixed anchor is center - R(direction * halfSize). Its two positions
   // coincide when the center moves by R(direction * changeInHalfSize).
   const halfWidthChange = (width - origin.width) / 2;
   const halfHeightChange = (height - origin.height) / 2;
-  const centerDelta = rotatePoint(
+  const centerDelta = options.fromCenter ? zero : rotatePoint(
     { x: direction.x * halfWidthChange, y: direction.y * halfHeightChange },
     zero,
     origin.rotation,

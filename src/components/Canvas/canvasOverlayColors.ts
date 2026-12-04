@@ -88,6 +88,7 @@ export function getCanvasOverlayColors(background: string, theme: 'light' | 'dar
   return {
     accent: mostVisible([palette.light.primary, palette.dark.primary], paper),
     guide: mostVisible(['#9D174D', '#F9A8D4'], paper),
+    ink: mostVisible(['#000000', '#FFFFFF'], paper),
     surface: '#' + paper.map(channel => channel.toString(16).padStart(2, '0')).join('').toUpperCase(),
   };
 }

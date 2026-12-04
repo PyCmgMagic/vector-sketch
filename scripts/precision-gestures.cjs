@@ -108,6 +108,46 @@ async function verifyStickySnap(browser) {
   } finally { await page.close(); }
 }
 
+async function verifyGroupedChildShiftSelection(browser) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  const ui = editor(page, output);
+  const errors = []; page.on('pageerror', error => errors.push(error.message));
+  try {
+    await page.goto(url); await ui.canvas.waitFor();
+    await ready(page, ui, drawing('组内单选恢复整组选区', [shape('a', 101.25, 103.75, 160, 80), shape('b', 401.25, 203.75, 160, 80)]));
+    await ui.focusCanvas(); await page.keyboard.press('Control+a'); await page.keyboard.press('Control+g');
+    await ui.showLayers();
+    const layers = page.getByRole('complementary', { name: '图层大纲', exact: true });
+    const expand = layers.getByRole('button', { name: /^展开 / });
+    if (await expand.count()) await expand.first().click();
+    const layerA = layers.getByRole('button', { name: 'a（矩形）', exact: true });
+    const layerB = layers.getByRole('button', { name: 'b（矩形）', exact: true });
+    await layerA.click();
+    assert.equal(await layerA.getAttribute('aria-pressed'), 'true');
+    assert.equal(await layerB.getAttribute('aria-pressed'), 'false', 'Layer child selection bypasses its group');
+    assert.equal(await ui.canvas.locator('[data-selection-transform]').count(), 0);
+    const a = await geometry(ui), b = await geometry(ui, 'b');
+    await ui.node('a').click({ modifiers: ['Shift'] });
+    assert.equal(await layerA.getAttribute('aria-pressed'), 'true');
+    assert.equal(await layerB.getAttribute('aria-pressed'), 'true', 'Shift clicking the already selected child expands to its group');
+    assert.equal(await ui.canvas.locator('[data-selection-transform]').count(), 1);
+    await page.keyboard.down('Shift');
+    const p = await pressNode(page, ui);
+    await page.mouse.move(p.x + 28.25, p.y + 11); await paint(page);
+    close((await geometry(ui)).x, a.x + 28.25, 'Grouped child A moves');
+    close((await geometry(ui, 'b')).x, b.x + 28.25, 'Grouped child B moves by the same amount');
+    close((await geometry(ui)).y, a.y, 'Group axis lock preserves A y');
+    close((await geometry(ui, 'b')).y, b.y, 'Group axis lock preserves B y');
+    await page.mouse.up(); await page.keyboard.up('Shift'); await paint(page);
+    assert.equal(await layerA.getAttribute('aria-pressed'), 'true');
+    assert.equal(await layerB.getAttribute('aria-pressed'), 'true');
+    await ui.focusCanvas(); await page.keyboard.press('Control+z');
+    assert.deepEqual(await geometry(ui), a); assert.deepEqual(await geometry(ui, 'b'), b);
+    assert.equal(await layers.getByRole('button', { name: /^选择分组 / }).count(), 1, 'Undo preserves the previously created group');
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+}
+
 (async () => {
   await fs.mkdir(output, { recursive: true });
   const browser = await chromium.launch();
@@ -173,6 +213,8 @@ async function verifyStickySnap(browser) {
     console.log('PASS 平台中断：pointercancel/失捕获/失焦完整回滚，迟到事件无修改，无额外撤销步');
     await verifyShiftSelection(browser);
     console.log('PASS Shift 多选拖拽保留选区、相对布局与浮点精度，文件持久化和单步撤销一致');
+    await verifyGroupedChildShiftSelection(browser);
+    console.log('PASS 图层组内单选后 Shift 点击已选子元素恢复整组选区，约束拖拽同步移动两成员');
     await verifyStickySnap(browser);
     console.log('PASS 500% 相邻参考线保持吸附，微小指针抖动不跳线，越过释放阈值可换目标');
   } finally { await browser.close(); }

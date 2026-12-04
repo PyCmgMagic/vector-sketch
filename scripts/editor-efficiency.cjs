@@ -60,6 +60,9 @@ const fixture = () => drawing('查找与编辑', [
     assert.equal(await page.locator('[data-search-highlight]').count(), 0);
     assert(await ui.canvas.evaluate(el => el === document.activeElement));
     await ui.action('切换到暗色主题'); await page.setViewportSize({ width: 390, height: 844 });
+    // Let the media-query transition finish closing desktop panels before the
+    // next user shortcut opens the mobile search panel.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await ui.focusCanvas(); await page.keyboard.press('Control+f');
     assert.equal(await query.inputValue(), '支付');
     await ui.button('定位 other').click();
