@@ -93,7 +93,9 @@ describe('文档与草稿', () => {
     });
     const doc = page(caption);
     saveDraftToStorage(doc);
-    expect(values.get('vectordraft:autosave:v1')).toBe(serializeDocument(doc));
+    const stored = values.get('vectordraft:autosave:v1')!;
+    expect(stored).toBe(JSON.stringify(doc));
+    expect(stored.length).toBeLessThan(serializeDocument(doc).length);
     expect(loadDraftFromStorage()).toEqual(doc);
     clearDraftFromStorage();
     expect(values.size).toBe(0);
