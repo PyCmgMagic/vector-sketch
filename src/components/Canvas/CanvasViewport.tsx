@@ -35,7 +35,7 @@ const ElementLayer = memo(function ElementLayer({ elements, zoom, editingId, mar
   ));
 });
 
-export function CanvasViewport() {
+export function CanvasViewport({ onOpenProject }: { onOpenProject: (file: File) => void }) {
   const container = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const markerPrefix = useId();
@@ -89,9 +89,14 @@ export function CanvasViewport() {
     const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
     if (!event.dataTransfer.types.includes(stencilMime)) {
       const files = transferredFiles(event.dataTransfer);
-      if (files.length) {
-        event.preventDefault();
-        svg.current.focus({ preventScroll: true });
+      if (!files.length) return;
+      event.preventDefault();
+      svg.current.focus({ preventScroll: true });
+      const project = files.find(file => /\.json$/i.test(file.name));
+      if (project) {
+        if (files.length === 1) onOpenProject(project);
+        else useEditorStore.getState().pushToast('error', '请单独拖入一个项目文件。');
+      } else {
         void insertImageFiles(files, rect, point);
       }
       return;

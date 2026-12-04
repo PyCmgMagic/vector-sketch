@@ -619,6 +619,32 @@ async function verifyTouchWorkspace(browser, url) {
     await key('Control+z');
     await elementCount(saved.elements.length);
     mark('打开空白项目后可撤销并重做，恢复标题、画布、图形和分组');
+    async function dropProjects(files) {
+      const transfer = await page.evaluateHandle(entries => {
+        const data = new DataTransfer();
+        for (const [name, contents] of entries) {
+          data.items.add(new File([contents], name, { type: 'application/json' }));
+        }
+        return data;
+      }, files);
+      try {
+        await canvas.dispatchEvent('drop', { dataTransfer: transfer });
+      } finally {
+        await transfer.dispose();
+      }
+    }
+    const dropped = JSON.stringify({ ...blank, name: '拖入的空白项目' });
+    await dropProjects([['first.vdraft.json', dropped], ['second.vdraft.json', dropped]]);
+    await page.getByRole('alert').filter({ hasText: '请单独拖入一个项目文件' }).waitFor();
+    await elementCount(saved.elements.length);
+    await dropProjects([['drawing.VDRAFT.JSON', dropped]]);
+    await elementCount(0);
+    const title = page.getByRole('textbox', { name: '文档标题' });
+    assert.equal(await title.inputValue(), '拖入的空白项目');
+    await key('Control+z');
+    await elementCount(saved.elements.length);
+    assert.equal(await title.inputValue(), saved.name);
+    mark('拖入单个项目可打开并撤销，拒绝一次拖入多个项目文件');
     await button('导出').click();
     const svg = await fs.readFile(await download(() => button('下载 SVG').click()), 'utf8');
     const svgInfo = await page.evaluate((src) => {

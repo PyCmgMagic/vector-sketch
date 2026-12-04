@@ -77,6 +77,7 @@ export default function App() {
     const { width, height } = getCanvasSize();
     if (width && height) fitCanvas(width, height);
   }, [getCanvasSize]);
+  const openProject = useCallback((file: File) => { void readDocument(file, fitContent); }, [fitContent]);
   useKeyboardShortcuts({ onOpen: openFile, onSave: saveLocalDocument, getCanvasSize });
 
   useLayoutEffect(() => {
@@ -142,7 +143,7 @@ export default function App() {
       <div className="editor-workspace absolute inset-0">
         <LayerPanel />
         <main ref={viewport} aria-label="绘图工作区" className="absolute inset-0 min-w-0">
-          <CanvasViewport />
+          <CanvasViewport onOpenProject={openProject} />
           <DraftSaveNotice />
         </main>
         <InspectorPanel canvasSettings={canvasSettings} onClose={() => {
@@ -155,7 +156,7 @@ export default function App() {
         onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
-          if (file) void readDocument(file, fitContent);
+          if (file) openProject(file);
         }} />
       <input ref={imageInput} type="file" hidden multiple accept="image/*" aria-label="选择图片文件"
         onChange={event => {
