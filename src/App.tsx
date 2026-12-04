@@ -2,8 +2,6 @@ import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from '
 import { CanvasViewport } from './components/Canvas/CanvasViewport';
 import { fitCanvas } from './components/Canvas/fitCanvas';
 import { insertImageFiles } from './components/Canvas/imageImport';
-import { CommandPalette } from './components/Commands/CommandPalette';
-import { InspectorPanel } from './components/Inspector/InspectorPanel';
 import { LayerPanel } from './components/LayerPanel/LayerPanel';
 import { ContextMenu } from './components/Overlays/ContextMenu';
 import { ShortcutModal } from './components/Overlays/ShortcutModal';
@@ -20,6 +18,8 @@ const MermaidModal = lazy(() => import('./components/Overlays/MermaidModal').the
 const ExportModal = lazy(() => import('./components/Overlays/ExportModal').then(module => ({ default: module.ExportModal })));
 const TemplateModal = lazy(() => import('./components/Overlays/TemplateModal').then(module => ({ default: module.TemplateModal })));
 
+const InspectorPanel = lazy(() => import('./components/Inspector/InspectorPanel').then(module => ({ default: module.InspectorPanel })));
+const CommandPalette = lazy(() => import('./components/Commands/CommandPalette').then(module => ({ default: module.CommandPalette })));
 const compactScreen = '(max-width: 767px)';
 
 const draftSaveWarnings = {
@@ -52,6 +52,7 @@ export default function App() {
   const theme = useEditorStore(s => s.document.canvas.theme);
   const selectedCount = useEditorStore(s => s.selectedIds.length);
   const inspectorEnabled = useEditorStore(s => s.rightPanelOpen);
+  const commandPaletteOpen = useCommandPaletteStore(s => s.mounted);
   const accent = useAppearanceStore(s => s.accent);
   const fileInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
@@ -59,6 +60,7 @@ export default function App() {
   const viewport = useRef<HTMLElement>(null);
   const commandButton = useRef<HTMLButtonElement>(null);
   const [canvasSettings, setCanvasSettings] = useState(false);
+  const inspectorVisible = inspectorEnabled && (selectedCount > 0 || canvasSettings);
   useLayoutEffect(() => { document.documentElement.dataset.accent = accent; }, [accent]);
   const toggleCommands = useCallback(() => {
     useEditorStore.getState().setContextMenu(null);
@@ -145,18 +147,20 @@ export default function App() {
     <div data-theme={theme} className="editor-app relative h-dvh overflow-hidden bg-(--chrome) text-(--ink)">
       <TopToolbar onRequestOpenFile={openFile} onRequestSaveFile={saveLocalDocument} onInsertImage={openImages}
         onTogglePanel={togglePanel} onToggleCommands={toggleCommands} commandButtonRef={commandButton}
-        rightPanelVisible={inspectorEnabled && (selectedCount > 0 || canvasSettings)} />
+        rightPanelVisible={inspectorVisible} />
       <div className="editor-workspace absolute inset-0">
         <LayerPanel />
         <main ref={viewport} aria-label="绘图工作区" className="absolute inset-0 min-w-0">
           <CanvasViewport onOpenProject={openProject} />
           <DraftSaveNotice />
         </main>
-        <InspectorPanel canvasSettings={canvasSettings} onClose={() => {
-          setCanvasSettings(false);
-          useEditorStore.getState().setPanelOpen('right', false);
-          viewport.current?.querySelector<SVGSVGElement>('[aria-label="矢量绘图画布"]')?.focus();
-        }} />
+        <Suspense fallback={null}>
+          {inspectorVisible && <InspectorPanel canvasSettings={canvasSettings} onClose={() => {
+            setCanvasSettings(false);
+            useEditorStore.getState().setPanelOpen('right', false);
+            viewport.current?.querySelector<SVGSVGElement>('[aria-label="矢量绘图画布"]')?.focus();
+          }} />}
+        </Suspense>
       </div>
       <input ref={fileInput} type="file" hidden accept=".vdraft.json,.json" aria-label="打开绘图文档"
         onChange={event => {
@@ -176,9 +180,9 @@ export default function App() {
         {mermaidOpen && <MermaidModal getCanvasSize={getCanvasSize} />}
         {exportOpen && <ExportModal />}
         {templateOpen && <TemplateModal onAfterLoad={fitContent} />}
+        {commandPaletteOpen && <CommandPalette onSearch={openSceneSearch} getCanvasSize={getCanvasSize} />}
       </Suspense>
       <ContextMenu />
-      <CommandPalette onSearch={openSceneSearch} getCanvasSize={getCanvasSize} />
       <ShortcutModal />
       <ToastContainer />
     </div>
