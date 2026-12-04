@@ -1,3 +1,4 @@
+import { sizeShapeToLabel } from '../text/layout';
 import { getAnchorWorldPoint, isConnectableShape } from '../connectors/anchors';
 import { createElement } from '../model/factory';
 import type { CanvasElement, ConnectableShapeElement, Point } from '../model/types';
@@ -33,14 +34,12 @@ function nodeLevels({ nodes, edges }: Flowchart) {
 
 function makeNode(node: FlowNode): ConnectableShapeElement {
   const type = node.shape === 'database' ? 'cylinder' : node.shape === 'decision' ? 'diamond' : 'rect';
-  const textWidth = Array.from(node.text).reduce((n, ch) => n + (ch.codePointAt(0)! > 127 ? 17 : 10), 0);
   const shape = createElement(type, {
-    x: 0, y: 0, width: Math.max(144, textWidth * (type === 'diamond' ? 2 : 1) + 32),
-    height: type === 'diamond' ? 96 : 72, cornerRadius: node.shape === 'rounded' ? 24 : 0,
+    x: 0, y: 0, cornerRadius: node.shape === 'rounded' ? 24 : 0,
     name: node.text || node.id, label: { text: node.text, fontFamily: 'sans', fontSize: 16, color: '#1e293b' },
   });
   if (!isConnectableShape(shape)) throw new Error('流程节点未能生成');
-  return shape;
+  return sizeShapeToLabel(shape);
 }
 
 export function layoutFlowchart(graph: Flowchart, origin: Point): CanvasElement[] {

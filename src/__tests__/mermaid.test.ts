@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { useEditorStore } from '../store/useEditorStore';
+import { createElement as reactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ElementRenderer } from '../components/Canvas/ElementRenderer';
+import { generateCleanSvg } from '../core/io/exportSvg';
+import { createDefaultDocument } from '../core/model/factory';
 import { getUnionBounds } from '../core/geometry/bounds';
 import type { ConnectorElement } from '../core/model/types';
 import { isConnectableShape } from '../core/connectors/anchors';
 import { layoutFlowchart } from '../core/mermaid/layout';
+import { layoutElementText } from '../core/text/layout';
 import { parseFlowchart } from '../core/mermaid/parse';
 
 describe('Mermaid 流程图子集', () => {
@@ -14,6 +20,22 @@ describe('Mermaid 流程图子集', () => {
   });
   it('保留引用中的分隔符与普通文本', () => {
     expect(parseFlowchart('flowchart TD; A["x]; %%"] -->|"yes|ok"| B').nodes[0].text).toBe('x]; %%');
+  });
+  it('将节点与边标签的 br 转成换行，并保留其他文本', () => {
+    const graph = parseFlowchart('flowchart LR; A["待借<br/>登记"] -->|"缺项<BR />补齐"| B{验收<br>完毕}; C["<b>文字</b>"]');
+    expect(graph.nodes.map(node => node.text)).toEqual(['待借\n登记', '验收\n完毕', '<b>文字</b>']);
+    expect(graph.edges[0].text).toBe('缺项\n补齐');
+    const doc = createDefaultDocument();
+    doc.elements = layoutFlowchart(graph, { x: 0, y: 0 });
+    const canvas = doc.elements.map(element => renderToStaticMarkup(reactElement(ElementRenderer,
+      { element, elements: doc.elements, markerPrefix: 'test', zoom: 1, background: '#FFFFFF' }))).join('');
+    const svg = generateCleanSvg(doc, [], { scope: 'all', background: 'transparent', padding: 0 });
+    for (const output of [canvas, svg]) {
+      expect(output).not.toMatch(/&lt;br/i);
+      for (const word of ['待借', '登记', '验收', '完毕', '缺项', '补齐']) {
+        expect(output).toMatch(new RegExp('<tspan[^>]*>' + word + '</tspan>'));
+      }
+    }
   });
   it('保留串联连线与边标签', () => {
     expect(parseFlowchart('flowchart LR\nA -->|是| B --> C').edges).toEqual([
@@ -37,6 +59,21 @@ describe('Mermaid 流程图子集', () => {
 });
 
 describe('绘图元素布局', () => {
+  it.each(['TD', 'LR'])('在 %s 布局中给长中文判断折行，并为实际高度留出通道', direction => {
+    const question = '借用资料与操作培训记录是否齐全？';
+    const description = '复核设备归还状态并填写检查情况之后由实验室管理员确认并归档。';
+    const graph = parseFlowchart(`flowchart ${direction}\nA{${question}} --> B[${description}]`);
+    const nodes = layoutFlowchart(graph, { x: 0, y: 0 }).filter(isConnectableShape);
+    for (const node of nodes) {
+      const layout = layoutElementText(node);
+      expect(layout.lines.length).toBeGreaterThan(1);
+      expect(layout.lines.join('')).toBe(node.label?.text);
+      expect(layout.overflow).toBe(false);
+      expect(node.width).toBeLessThanOrEqual(280);
+    }
+    const [a, b] = nodes;
+    expect(direction === 'TD' ? b.y - (a.y + a.height) : b.x - (a.x + a.width)).toBe(96);
+  });
   it.each(['TD', 'LR'])('按 %s 布置分支、汇合、回边和孤立节点', direction => {
     const elements = layoutFlowchart(parseFlowchart(`flowchart ${direction}
       A[入口] --> B{检查} -->|通过| D[(数据)]

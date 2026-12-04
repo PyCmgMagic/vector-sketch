@@ -6,7 +6,7 @@ import { SHAPE_CONVERSIONS } from '../core/model/shapeConversion';
 import { canConvertSelectedShapes, convertSelectedShapes } from './shapeCommands';
 import { expandFrameSelection } from '../core/frames/membership';
 import type { ZOrderAction } from '../core/model/types';
-import { fitShapeToText } from '../core/text/layout';
+import { fitShapeToText, sizeShapeToLabel } from '../core/text/layout';
 import type { EditorStoreState } from '../store/editorStoreTypes';
 import { useEditorStore } from '../store/useEditorStore';
 import { canCopyStyle, canPasteStyle, copySelectedStyle, pasteSelectedStyle, useStyleClipboardStore } from '../store/useStyleClipboardStore';
@@ -100,6 +100,10 @@ export const editorCommands = [
   { id: 'fit-text', label: '适应文字', keywords: ['自动尺寸', '文本', 'fit text'],
     isEnabled: state => editable(state).some(element => isConnectableShape(element) && fitShapeToText(element) !== element),
     run: state => state.updateElements(state.selectedIds, element => element.visible && isConnectableShape(element) ? fitShapeToText(element) : element,
+      { carryFrameMembers: false }) },
+  { id: 'size-to-label', label: '按文字适配尺寸', keywords: ['收紧', '缩小', '标签尺寸', 'fit label'],
+    isEnabled: state => editable(state).some(element => isConnectableShape(element) && sizeShapeToLabel(element) !== element),
+    run: state => state.updateElements(state.selectedIds, element => element.visible && isConnectableShape(element) ? sizeShapeToLabel(element) : element,
       { carryFrameMembers: false }) },
   { id: 'reset-label-position', label: '恢复自动标签位置', keywords: ['连线', '标签偏移', 'reset label'],
     isEnabled: state => editable(state).some(element => (element.type === 'arrow' || element.type === 'line')

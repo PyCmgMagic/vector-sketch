@@ -21,7 +21,7 @@ afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals()
 describe('编辑命令', () => {
   it('中英文查询忽略大小写和多余空白，结果保持目录顺序', () => {
     expect(commands.queryEditorCommands('  COPY   STYLE ').map(command => command.id)).toEqual(['copy-style']);
-    expect(commands.queryEditorCommands('标签').map(command => command.id)).toEqual(['edit-label', 'reset-label-position']);
+    expect(commands.queryEditorCommands('标签').map(command => command.id)).toEqual(['edit-label', 'size-to-label', 'reset-label-position']);
     expect(commands.queryEditorCommands('图层').map(command => command.id)).toEqual(['bring-front', 'bring-forward', 'send-backward', 'send-back']);
     expect(commands.queryEditorCommands('')).toHaveLength(commands.editorCommands.length);
     expect(new Set(commands.editorCommands.map(command => command.id)).size).toBe(commands.editorCommands.length);
@@ -82,6 +82,23 @@ describe('编辑命令', () => {
     expect(commands.executeEditorCommand('fit-text')).toBe(true);
     expect(state().document.elements[0].height).toBeGreaterThan(20);
     expect(commands.executeEditorCommand('fit-text')).toBe(false);
+    const manual = state().document.elements[0];
+    state().updateElements(['rect'], element => element.type === 'rect' && element.label
+      ? { ...element, width: 576, height: 180, rotation: 20, label: { ...element.label, text: '归还' } } : element);
+    const renamed = state().document.elements[0];
+    expect(renamed.width).toBe(576);
+    expect(commands.executeEditorCommand('size-to-label')).toBe(true);
+    const fitted = state().document.elements[0];
+    expect(fitted.width).toBeLessThan(renamed.width);
+    expect(fitted.height).toBeLessThan(renamed.height);
+    expect(fitted.x + fitted.width / 2).toBe(renamed.x + renamed.width / 2);
+    expect(fitted.y + fitted.height / 2).toBe(renamed.y + renamed.height / 2);
+    expect(fitted.rotation).toBe(20);
+    expect(commands.executeEditorCommand('size-to-label')).toBe(false);
+    state().undo();
+    expect(state().document.elements[0]).toEqual(renamed);
+    state().undo();
+    expect(state().document.elements[0]).toEqual(manual);
     state().setSelectedIds(['edge', 'locked']);
     expect(commands.executeEditorCommand('reset-label-position')).toBe(true);
     expect(state().document.elements[1]).not.toHaveProperty('labelOffset');
