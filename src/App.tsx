@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from '
 import { CanvasViewport } from './components/Canvas/CanvasViewport';
 import { fitCanvas } from './components/Canvas/fitCanvas';
 import { insertImageFiles } from './components/Canvas/imageImport';
+import { PendingCommandPalette } from './components/Commands/PendingCommandPalette';
 import { LayerPanel } from './components/LayerPanel/LayerPanel';
 import { ContextMenu } from './components/Overlays/ContextMenu';
 import { ShortcutModal } from './components/Overlays/ShortcutModal';
@@ -181,8 +182,10 @@ export default function App() {
         {mermaidOpen && <MermaidModal getCanvasSize={getCanvasSize} />}
         {exportOpen && <ExportModal />}
         {templateOpen && <TemplateModal onAfterLoad={fitContent} />}
-        {commandPaletteOpen && <CommandPalette onSearch={openSceneSearch} getCanvasSize={getCanvasSize} />}
       </Suspense>
+      {commandPaletteOpen && <Suspense fallback={<PendingCommandPalette />}>
+        <CommandPalette onSearch={openSceneSearch} getCanvasSize={getCanvasSize} />
+      </Suspense>}
       <ContextMenu />
       <ShortcutModal />
       <ToastContainer />

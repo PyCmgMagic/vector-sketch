@@ -11,6 +11,55 @@ const fixture = () => drawing('命令菜单验收', [
   { ...shape('locked', 600, 100, 160, 80, '已锁定对象'), locked: true },
 ]);
 
+async function verifyPendingOpen(browser, url, errors) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage(); page.setDefaultTimeout(10000);
+  page.on('pageerror', error => errors.push(error.message));
+  const chunk = /\/CommandPalette(?:-[^/]+\.js|\.tsx)(?:\?.*)?$/;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route(chunk, async route => { await gate; await route.continue().catch(() => {}); });
+  const trigger = page.getByRole('button', { name: '命令菜单', exact: true });
+  const title = page.getByRole('textbox', { name: '文档标题' });
+  const canvas = page.getByRole('group', { name: '矢量绘图画布' });
+  const focused = locator => locator.evaluate(element => element === document.activeElement);
+  const expanded = value => trigger.and(page.locator(`[aria-expanded="${value}"]`)).waitFor();
+  async function reopen() { await trigger.click(); await expanded(true); }
+  try {
+    await page.goto(url); await canvas.waitFor();
+    const requested = page.waitForRequest(chunk);
+    await reopen(); const request = await requested;
+    assert.equal(await page.getByRole('dialog', { name: '命令菜单', exact: true }).count(), 0);
+    await trigger.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+    await expanded(true);
+    await page.keyboard.press('Escape'); await expanded(false); assert(await focused(trigger));
+
+    await reopen(); await title.click(); await expanded(false);
+    assert(await focused(title), 'A click elsewhere cancels loading without stealing its focus');
+    await reopen(); await title.focus(); await expanded(false);
+    assert(await focused(title), 'Leaving the trigger by focus cancels loading');
+    await reopen(); await trigger.click(); await expanded(false); assert(await focused(trigger));
+    await canvas.focus(); await page.keyboard.press('Control+k'); await expanded(true);
+    await page.keyboard.press('Control+k'); await expanded(false); assert(await focused(trigger));
+
+    // Cancel before releasing the actual chunk; its late completion must never
+    // resurrect a dismissed menu or take focus from the trigger.
+    await reopen(); await page.keyboard.press('Escape'); await expanded(false);
+    const completed = page.waitForResponse(response => response.url() === request.url());
+    release(); await (await completed).finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await page.getByRole('dialog', { name: '命令菜单', exact: true }).count(), 0);
+    await expanded(false); assert(await focused(trigger));
+    await reopen(); const query = page.getByRole('combobox', { name: '搜索命令' });
+    await query.waitFor(); assert(await focused(query));
+    await query.press('Escape');
+    await page.getByRole('dialog', { name: '命令菜单', exact: true }).waitFor({ state: 'detached' });
+  } catch (error) {
+    await page.screenshot({ path: path.join(output, 'pending-failure.png'), fullPage: true }).catch(() => {});
+    throw error;
+  } finally { release(); await context.close(); }
+}
+
 async function verify(url) {
   await fs.mkdir(output, { recursive: true });
   const browser = await chromium.launch();
@@ -35,6 +84,7 @@ async function verify(url) {
     await open(); await query.fill(search); await query.press('Enter'); await waitClosed();
   }
   try {
+    await verifyPendingOpen(browser, url, errors);
     await page.goto(url); await ui.canvas.waitFor(); await ui.load(fixture()); await ui.clearNotices();
     await ui.showLayers(); await ui.focusCanvas(); await page.keyboard.press('Control+0');
     await open();
@@ -131,7 +181,7 @@ async function verify(url) {
     await page.screenshot({ path: path.join(output, 'mobile-dark.png'), animations: 'disabled' });
     await query.press('Escape'); await waitClosed(); assert(await focused(trigger));
     assert.deepEqual(errors, []);
-    console.log('PASS 命令菜单正常入口、查询/禁用、Enter/IME、焦点、快速反向开关、减少动态效果、搜索/导出交接、窄屏深色');
+    console.log('PASS 命令菜单延迟加载取消/晚到不抢焦点、正常入口、查询/禁用、Enter/IME、焦点、快速反向开关、减少动态效果、搜索/导出交接、窄屏深色');
   } catch (error) {
     await page.screenshot({ path: path.join(output, 'failure.png'), fullPage: true }).catch(() => {});
     throw error;
@@ -141,7 +191,7 @@ async function verify(url) {
 (async () => {
   if (process.argv[2]) { await verify(process.argv[2]); return; }
   const { preview } = await import('vite');
-  const server = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: true } });
+  const server = await preview({ preview: { host: '127.0.0.1', port: 5197, strictPort: false } });
   try {
     const address = server.httpServer.address();
     if (!address || typeof address === 'string') throw new Error('Preview server did not bind a port');
