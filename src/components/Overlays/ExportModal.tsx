@@ -1,3 +1,4 @@
+import { filterFilename, filenameForDownload } from '../../core/io/filename';
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { Clipboard, Download, LoaderCircle } from 'lucide-react';
 import { copyPngToClipboard, copySvgToClipboard, svgStringToPngBlob } from '../../core/io/exportPng';
@@ -75,15 +76,6 @@ function OptionField<T extends string | number>({ legend, options, value, onChan
 
 type Raster = { svg: string; scale: ExportOptions['scale']; result: Blob | Error };
 
-function filterFilename(value: string) {
-  return value.replace(/[<>:"/\\|?*\p{Cc}]/gu, '');
-}
-
-function filenameForDownload(value: string) {
-  const base = value.trim().replace(/[. ]+$/u, '') || '未命名示意图';
-  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(base) ? '_' + base : base;
-}
-
 function ExportForm() {
   const previewErrorId = useId();
   const doc = useEditorStore(state => state.document);
@@ -92,7 +84,7 @@ function ExportForm() {
   const pushToast = useEditorStore(state => state.pushToast);
   const [savedSettings] = useState(readExportSettings);
   const [format, setFormat] = useState<ExportOptions['format']>(savedSettings.format);
-  const [filenameInput, setFilenameInput] = useState(() => filenameForDownload(filterFilename(doc.name)));
+  const [filenameInput, setFilenameInput] = useState(() => filenameForDownload(doc.name));
   const filename = filenameForDownload(filenameInput);
   const [scope, setScope] = useState<ExportOptions['scope']>(initialScope);
   const [background, setBackground] = useState<ExportOptions['background']>(savedSettings.background);
