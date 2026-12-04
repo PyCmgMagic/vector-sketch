@@ -45,7 +45,7 @@ export function serializeDocument(doc: DocumentSchema): string {
 export function deserializeDocument(jsonText: string): ValidationResult<DocumentSchema> {
   let data: unknown
   try {
-    data = JSON.parse(jsonText)
+    data = JSON.parse(jsonText.replace(/^\uFEFF/u, ''))
   } catch {
     return { ok: false, error: 'JSON 格式错误，请检查文件是否完整。' }
   }
