@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { findNearestAnchor, isConnectableShape } from '../core/connectors/anchors';
 import { computeConnectorLabelBase, computeConnectorSvgPath } from '../core/connectors/router';
@@ -18,10 +18,12 @@ import type {
   ElementType, Point, ResizeHandle, ViewportState,
 } from '../core/model/types';
 import { computeDragSnap } from '../core/snap/snapEngine';
+import type { DragSnapMemory } from '../core/snap/snapEngine';
 import { useEditorStore } from '../store/useEditorStore';
 
 type SvgPointer = ReactPointerEvent<SVGSVGElement>;
 type SvgMouse = ReactMouseEvent<SVGSVGElement>;
+type PointerSample = Pick<SvgPointer, 'currentTarget' | 'pointerId' | 'clientX' | 'clientY' | 'shiftKey' | 'altKey'>;
 type Modifiers = Pick<SvgPointer, 'shiftKey' | 'altKey'>;
 type Endpoint = 'start' | 'end';
 type GestureData =
@@ -29,7 +31,8 @@ type GestureData =
   | { mode: 'drawing'; origin: ConnectableShapeElement | FreehandElement; points: Point[] }
   | { mode: 'connecting'; origin: ConnectorElement; endpoint: Endpoint; existing: boolean }
   | { mode: 'marquee'; previousIds: string[]; additive: boolean }
-  | { mode: 'dragging'; bounds: Bounds; others: CanvasElement[]; applied: Point; clickTarget: string | null }
+  | { mode: 'dragging'; bounds: Bounds; others: CanvasElement[]; applied: Point; clickTarget: string | null;
+      axis: 'x' | 'y' | null; snapMemory?: DragSnapMemory }
   | { mode: 'resizing-selection'; origins: CanvasElement[]; ids: string[]; bounds: Bounds; handle: SelectionCorner }
   | { mode: 'rotating-selection'; origins: CanvasElement[]; ids: string[]; bounds: Bounds; startAngle: number }
   | { mode: 'moving-label'; origin: ConnectorElement; startOffset: Point }
@@ -42,6 +45,7 @@ type Gesture = GestureData & {
   start: Point;
   moved: boolean;
   ownsTransaction: boolean;
+  threshold: number;
 };
 type PointerMode = Gesture['mode'] | 'idle' | 'editing-text';
 
@@ -71,13 +75,6 @@ function roundElementGeometry(el: CanvasElement): CanvasElement {
   };
   if (isConnector(el)) return { ...el, ...box, ...roundConnectorEndpoints(el) };
   return { ...el, ...box };
-}
-
-function roundMovedElementGeometry(el: CanvasElement): CanvasElement {
-  // Moving must not change dimensions or orientation from a proportional resize
-  // or a group rotation. Connector ports are derived again by the store.
-  return isConnector(el) ? { ...el, ...roundPoint(el), ...roundConnectorEndpoints(el) }
-    : { ...el, ...roundPoint(el) };
 }
 
 function screenPoint(svg: SVGSVGElement, event: Pick<MouseEvent, 'clientX' | 'clientY'>): Point {
@@ -217,6 +214,8 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
   const editing = useEditorStore(s => s.editingElementId !== null);
   const viewport = useEditorStore(s => s.viewport);
   const active = useRef<Gesture | null>(null);
+  const lastPointer = useRef<PointerSample | null>(null);
+  const updatePointer = useRef<(event: PointerSample, final: boolean) => void>(() => {});
   const space = useRef(false);
   const [spaceDown, setSpaceDown] = useState(false);
   const [gestureMode, setGestureMode] = useState<PointerMode>('idle');
@@ -230,6 +229,7 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     const g = active.current;
     if (!g) return;
     active.current = null;
+    lastPointer.current = null;
     const store = state();
     if (g.ownsTransaction && store.history.pendingSnapshot !== null) {
       if (cancel) store.cancelTransaction();
@@ -264,6 +264,10 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     function keydown(event: KeyboardEvent) {
       if (event.target instanceof Element &&
         event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"]')) return;
+      if ((event.key === 'Shift' || event.key === 'Alt') && active.current && lastPointer.current) {
+        event.preventDefault();
+        updatePointer.current({ ...lastPointer.current, shiftKey: event.shiftKey, altKey: event.altKey }, false);
+      }
       if (event.code === 'Space' && !event.ctrlKey && !event.metaKey && !event.altKey) {
         if (event.target instanceof Element && event.target.closest('button,a[href],[role="button"]')
           && (event.target.closest('[data-canvas-viewport]') || !svg?.matches(':hover'))) return;
@@ -283,6 +287,9 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     }
     function keyup(event: KeyboardEvent) {
       if (event.code === 'Space') releaseSpace();
+      if ((event.key === 'Shift' || event.key === 'Alt') && active.current && lastPointer.current) {
+        updatePointer.current({ ...lastPointer.current, shiftKey: event.shiftKey, altKey: event.altKey }, false);
+      }
     }
     function blur() {
       releaseSpace();
@@ -335,7 +342,8 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     const target = targetElement(e.target);
     const tool = store.activeTool;
     function begin(data: GestureData) {
-      active.current = { ...data, pointerId: e.pointerId, startScreen: local, start, moved: false, ownsTransaction: false };
+      active.current = { ...data, pointerId: e.pointerId, startScreen: local, start, moved: false,
+        ownsTransaction: false, threshold: e.pointerType === 'touch' ? 6 : 3 };
       e.currentTarget.setPointerCapture(e.pointerId);
       setGestureMode(data.mode);
     }
@@ -403,7 +411,8 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
       if (!e.shiftKey) store.clearSelection();
       return;
     }
-    if (!store.selectedIds.includes(target.id) || e.shiftKey) {
+    const alreadySelected = store.selectedIds.includes(target.id);
+    if (!alreadySelected) {
       store.selectElementWithGroup(target.id, { additive: e.shiftKey });
     }
     if (target.locked) return;
@@ -413,6 +422,7 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     const bounds = getUnionBounds(movable);
     if (bounds) begin({
       mode: 'dragging', bounds, applied: { x: 0, y: 0 },
+      axis: null,
       clickTarget: !e.shiftKey && store.selectedIds.length > 1 && store.selectedIds.includes(target.id)
         ? target.id : null,
       others: elements.filter(el => !selected.has(el.id) && !(isConnector(el)
@@ -420,9 +430,13 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     });
   }
 
-  function update(e: SvgPointer, final: boolean) {
+  function update(e: PointerSample, final: boolean) {
     const g = active.current;
     if (g && g.pointerId !== e.pointerId) return;
+    if (g) lastPointer.current = {
+      currentTarget: e.currentTarget, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY,
+      shiftKey: e.shiftKey, altKey: e.altKey,
+    };
     const store = state();
     const local = screenPoint(e.currentTarget, e);
     const world = screenToWorld(local, store.viewport);
@@ -434,7 +448,7 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
     }
     const travel = distance(g.startScreen, local);
     const creating = g.mode === 'drawing' || (g.mode === 'connecting' && !g.existing);
-    g.moved ||= travel > (creating || g.mode === 'dragging' || g.mode === 'marquee' ? 3 : 0);
+    g.moved ||= travel > (creating ? 3 : g.threshold);
     if (g.mode === 'panning') {
       store.setViewport({
         panX: g.viewport.panX + local.x - g.startScreen.x, panY: g.viewport.panY + local.y - g.startScreen.y,
@@ -473,13 +487,17 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
       case 'dragging': {
         const canvas = store.document.canvas;
         const snap = canvas.snapEnabled && !e.altKey;
+        // Keep the chosen axis until Shift is released, even near a diagonal.
+        g.axis = e.shiftKey ? g.axis ?? (Math.abs(delta.x) >= Math.abs(delta.y) ? 'x' : 'y') : null;
         const result = computeDragSnap(g.bounds, delta, g.others, {
           zoom: store.viewport.zoom, gridSize: canvas.gridSize, gridEnabled: canvas.gridEnabled && snap, snapEnabled: snap,
+          axis: g.axis,
+          previous: g.snapMemory,
         });
         store.moveSelection(result.dx - g.applied.x, result.dy - g.applied.y, duringGesture);
-        if (final) store.updateElements(store.selectedIds, roundMovedElementGeometry, duringGesture);
         store.setActiveGuides(result.guides);
         g.applied = { x: result.dx, y: result.dy };
+        g.snapMemory = result.memory;
         break;
       }
       case 'moving-label': {
@@ -540,6 +558,8 @@ export function usePointerController(svgRef: RefObject<SVGSVGElement | null>) {
       }
     }
   }
+
+  useLayoutEffect(() => { updatePointer.current = update; });
 
   function onPointerUp(e: SvgPointer) {
     const g = active.current;

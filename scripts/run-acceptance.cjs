@@ -11,13 +11,14 @@ async function run(script, url) {
 
 (async () => {
   const { preview } = await import('vite');
-  const server = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: true } });
+  // Windows can assign a browser-blocked port (for example 6566) to port 0.
+  const server = await preview({ preview: { host: '127.0.0.1', port: 5197, strictPort: false } });
   try {
     const address = server.httpServer.address();
     if (!address || typeof address === 'string') throw new Error('Preview server did not bind a port');
     const url = `http://127.0.0.1:${address.port}`;
     const scenarios = process.argv.slice(2);
-    for (const script of scenarios.length ? scenarios : ['acceptance.cjs', 'editing-regression.cjs', 'diagram-workflow.cjs', 'editor-efficiency.cjs', 'style-reuse.cjs', 'command-palette.cjs', 'keyboard-flow.cjs', 'workspace-layout.cjs']) await run(script, url);
+    for (const script of scenarios.length ? scenarios : ['acceptance.cjs', 'editing-regression.cjs', 'diagram-workflow.cjs', 'editor-efficiency.cjs', 'style-reuse.cjs', 'command-palette.cjs', 'keyboard-flow.cjs', 'workspace-layout.cjs', 'precision-gestures.cjs']) await run(script, url);
   } finally {
     await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
   }

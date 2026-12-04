@@ -95,6 +95,94 @@ describe('grid and drag snapping', () => {
   });
 });
 
+describe('drag snap hysteresis', () => {
+  const moving = rect('moving', 0, 0, 0, 0);
+  const neighbors = [rect('left', 99, 500, 0, 0), rect('right', 101, 500, 0, 0)];
+  const zoomed = { ...smart, zoom: 5, previous: undefined };
+
+  it.each(['x', 'y'] as const)('500%% 缩放下 %s 轴微抖动不会在相邻吸附线间跳动', axis => {
+    const targets = axis === 'x' ? neighbors : neighbors.map(target => ({ ...target, x: target.y, y: target.x }));
+    const delta = (value: number) => axis === 'x' ? { x: value, y: 0 } : { x: 0, y: value };
+    const output = axis === 'x' ? 'dx' : 'dy';
+    let result = computeDragSnap(moving, delta(99.99), targets, zoomed);
+    expect(result[output]).toBe(99);
+    expect(result.memory?.[axis]?.targetId).toBe('left');
+    // The stateless nearest line changes after just 0.1 screen px of pointer travel.
+    expect(computeDragSnap(moving, delta(100.01), targets, { ...smart, zoom: 5 })[output]).toBe(101);
+    for (const position of [100.01, 99.95, 100.1, 99.99]) {
+      result = computeDragSnap(moving, delta(position), targets, { ...zoomed, previous: result.memory });
+      expect(result[output]).toBe(99);
+      expect(result.memory?.[axis]?.targetId).toBe('left');
+    }
+  });
+
+  it('保持到 10 屏幕像素，超出后可吸附到 6 像素内的新候选，再离开时释放', () => {
+    const first = computeDragSnap(moving, { x: 99.99, y: 0 }, neighbors, zoomed);
+    const boundary = computeDragSnap(moving, { x: 101, y: 0 }, neighbors, { ...zoomed, previous: first.memory });
+    expect(boundary.dx).toBe(99); // Inclusive 10 px retention, despite the closer right line.
+    const switched = computeDragSnap(moving, { x: 101.01, y: 0 }, neighbors, { ...zoomed, previous: boundary.memory });
+    expect(switched.dx).toBe(101);
+    expect(switched.memory?.x?.targetId).toBe('right');
+    const released = computeDragSnap(moving, { x: 104.1, y: 0 }, neighbors, { ...zoomed, previous: switched.memory });
+    expect(released).toEqual({ dx: 104.1, dy: 0, guides: [] });
+  });
+
+  it('记住移动对象的边与目标的中线，目标位置更新后仍使用该对特征', () => {
+    const box = rect('moving', 0, 0, 20, 30);
+    const target = rect('target', 100, 500, 100, 30);
+    const first = computeDragSnap(box, { x: 129.4, y: 0 }, [target], { ...smart, previous: null });
+    expect(first.dx).toBe(130);
+    expect(first.memory?.x).toEqual({ targetId: 'target', movingFraction: 1, targetFraction: 0.5 });
+    const next = computeDragSnap(box, { x: 131, y: 0 }, [{ ...target, x: 102 }], { ...smart, previous: first.memory });
+    expect(next.dx).toBe(132);
+    expect(next.guides[0].position).toBe(152);
+    expect(first.memory?.x).toEqual({ targetId: 'target', movingFraction: 1, targetFraction: 0.5 });
+  });
+
+  it('失去或隐藏目标时释放记忆；缩放变化仍使用屏幕阈值', () => {
+    const first = computeDragSnap(moving, { x: 99, y: 0 }, [neighbors[0]], zoomed);
+    for (const targets of [[], [{ ...neighbors[0], visible: false }]]) {
+      expect(computeDragSnap(moving, { x: 100, y: 0 }, targets, { ...zoomed, previous: first.memory }))
+        .toEqual({ dx: 100, dy: 0, guides: [] });
+    }
+    expect(computeDragSnap(moving, { x: 103, y: 0 }, neighbors, { ...smart, previous: first.memory }).dx).toBe(99);
+    expect(computeDragSnap(moving, { x: 103, y: 0 }, neighbors, { ...zoomed, previous: first.memory }).memory).toBeUndefined();
+  });
+
+  it('方向约束不被另一轴记忆或网格纠偏打破，智能吸附优先于网格', () => {
+    const box = rect('moving', 3, 7, 0, 0);
+    const target = rect('target', 37, 43, 0, 0);
+    const first = computeDragSnap(box, { x: 33, y: 35 }, [target], { ...smart, previous: null });
+    expect(first.memory?.x).toBeDefined();
+    expect(first.memory?.y).toBeDefined();
+    const horizontal = computeDragSnap(box, { x: 33, y: 35 }, [target], {
+      ...smart, gridEnabled: true, axis: 'x', previous: first.memory,
+    });
+    expect(horizontal.dx).toBe(34); // x=37, not the grid's x=40.
+    expect(horizontal.dy).toBe(0);
+    expect(horizontal.memory?.y).toBeUndefined();
+    expect(horizontal.guides.map(guide => guide.orientation)).toEqual(['vertical']);
+    const vertical = computeDragSnap(box, { x: 33, y: 200 }, [target], {
+      ...smart, gridEnabled: true, axis: 'y', previous: horizontal.memory,
+    });
+    expect(vertical).toEqual({ dx: 0, dy: 193, guides: [] }); // y=200; x remains exactly 3.
+  });
+
+  it('Alt 关闭吸附立即清空记忆；重新开启必须重新满足进入阈值', () => {
+    const first = computeDragSnap(moving, { x: 99, y: 0 }, [neighbors[0]], zoomed);
+    const suppressed = computeDragSnap(moving, { x: 100.8, y: 7 }, [neighbors[0]], {
+      ...zoomed, snapEnabled: false, gridEnabled: false, previous: first.memory,
+    });
+    expect(suppressed).toEqual({ dx: 100.8, dy: 7, guides: [] });
+    const resumed = computeDragSnap(moving, { x: 100.8, y: 7 }, [neighbors[0]], { ...zoomed, previous: suppressed.memory });
+    expect(resumed).toEqual({ dx: 100.8, dy: 7, guides: [] });
+    // Grid-only callers retain their existing behavior, but cannot retain a smart lock.
+    expect(computeDragSnap(moving, { x: 104, y: 7 }, [neighbors[0]], {
+      ...zoomed, snapEnabled: false, gridEnabled: true, previous: first.memory,
+    })).toEqual({ dx: 100, dy: 0, guides: [] });
+  });
+});
+
 describe('multi-selection alignment', () => {
   const selection = [rect('a', 0, -20, 20, 30), rect('b', 70, 40, 40, 20)];
   it.each([

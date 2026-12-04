@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { clickEditorAction } = require('./browser/helpers.cjs');
 const bins = (process.env.PATH || '').split(path.delimiter).filter(dir => path.basename(dir) === '.bin');
 const { chromium } = require(require.resolve(process.env.PLAYWRIGHT_MODULE || 'playwright', { paths: [__dirname, ...bins] }));
 const url = process.argv[2] || 'http://localhost:4173';
@@ -71,9 +72,9 @@ async function measure(page, scene) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
     await page.goto(url);
     const button = name => page.getByRole('button', { name, exact: true });
-    await button('模板库').click();
+    await clickEditorAction(page, '模板库');
     await button('一键载入云原生微服务架构图').click();
-    const [download] = await Promise.all([page.waitForEvent('download'), button('保存文件').click()]);
+    const [download] = await Promise.all([page.waitForEvent('download'), clickEditorAction(page, '保存文件')]);
     const doc = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
     for (const copies of [2, 32]) {
       const scene = tiledScene(doc, copies);

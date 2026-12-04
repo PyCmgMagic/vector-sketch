@@ -179,6 +179,12 @@ export function useKeyboardShortcuts({
       }
 
       if (input || state.editingElementId !== null) return;
+      // A captured transform owns its selection and coordinate system until it
+      // finishes. Undo remains available and cancels the in-flight transaction.
+      if (state.history.pendingSnapshot !== null && !(command && ['z', 'y'].includes(key.toLowerCase()))) {
+        event.preventDefault();
+        return;
+      }
       if (command && event.altKey && !event.shiftKey && !modal && !state.contextMenu) {
         // Use physical keys too: Option can change event.key on macOS.
         const styleKey = event.code === 'KeyC' ? 'c' : event.code === 'KeyV' ? 'v' : key.toLowerCase();
@@ -269,7 +275,7 @@ export function useKeyboardShortcuts({
           state.setActiveTool(tool);
         }
       }
-      // Shift and Alt are read directly from the canvas pointer events.
+      // The pointer controller also reapplies Shift/Alt at the last pointer position.
     }
 
     function keyup(event: KeyboardEvent) {

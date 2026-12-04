@@ -23,13 +23,27 @@ function worldBounds(element: CanvasElement): Bounds {
   };
 }
 
+type FeatureFraction = 0 | 0.5 | 1;
+export interface SnapAxisMemory {
+  targetId: string;
+  targetFraction: FeatureFraction;
+  movingFraction: FeatureFraction;
+}
+export interface DragSnapMemory {
+  x?: SnapAxisMemory;
+  y?: SnapAxisMemory;
+}
+export type DragSnapResult = SnapResult & { memory?: DragSnapMemory };
+
 interface LineMatch {
   correction: number;
   position: number;
   start: number;
   end: number;
+  memory: SnapAxisMemory;
 }
 
+const fractions: readonly FeatureFraction[] = [0, 0.5, 1];
 function featureLines(start: number, length: number): number[] {
   return [start, start + length / 2, start + length];
 }
@@ -41,14 +55,18 @@ function nearestLine(
   spanEnd: number,
   threshold: number,
   best: LineMatch | undefined,
+  targetId: string,
 ): LineMatch | undefined {
-  for (const position of targetLines) {
-    for (const moving of movingLines) {
+  for (let targetIndex = 0; targetIndex < targetLines.length; targetIndex++) {
+    const position = targetLines[targetIndex];
+    for (let movingIndex = 0; movingIndex < movingLines.length; movingIndex++) {
+      const moving = movingLines[movingIndex];
       const correction = position - moving;
       const distance = Math.abs(correction);
       if (distance > threshold) continue;
       if (!best || distance < Math.abs(best.correction)) {
-        best = { correction, position, start: spanStart, end: spanEnd };
+        best = { correction, position, start: spanStart, end: spanEnd,
+          memory: { targetId, targetFraction: fractions[targetIndex], movingFraction: fractions[movingIndex] } };
       } else if (position === best.position && correction === best.correction) {
         // Several targets on this guide can be separated by a long distance.
         best.start = Math.min(best.start, spanStart);
@@ -59,18 +77,38 @@ function nearestLine(
   return best;
 }
 
+function retainedLine(
+  memory: SnapAxisMemory | undefined, target: CanvasElement, bounds: Bounds,
+  movingStart: number, movingLength: number, axis: 'x' | 'y', threshold: number,
+): LineMatch | undefined {
+  if (memory?.targetId !== target.id) return;
+  const horizontal = axis === 'x';
+  const position = bounds[axis] + (horizontal ? bounds.width : bounds.height) * memory.targetFraction;
+  const correction = position - (movingStart + movingLength * memory.movingFraction);
+  if (Math.abs(correction) > threshold) return;
+  const start = horizontal ? bounds.y : bounds.x;
+  return { correction, position, start, end: start + (horizontal ? bounds.height : bounds.width), memory };
+}
+
 export function computeDragSnap(
   movingBounds: Bounds,
   rawDelta: Point,
   otherElements: CanvasElement[],
-  options: { gridEnabled: boolean; gridSize: number; snapEnabled: boolean; zoom: number },
-): SnapResult {
+  options: {
+    gridEnabled: boolean; gridSize: number; snapEnabled: boolean; zoom: number;
+    axis?: 'x' | 'y' | null; previous?: DragSnapMemory | null;
+  },
+): DragSnapResult {
   const x = movingBounds.x + rawDelta.x;
   const y = movingBounds.y + rawDelta.y;
   let matchX: LineMatch | undefined;
   let matchY: LineMatch | undefined;
   if (options.snapEnabled) {
-    const threshold = 6 / Math.max(0.1, options.zoom);
+    const zoom = Math.max(0.1, options.zoom);
+    const threshold = 6 / zoom;
+    const releaseThreshold = 10 / zoom;
+    let heldX: LineMatch | undefined;
+    let heldY: LineMatch | undefined;
     const movingX = featureLines(x, movingBounds.width);
     const movingY = featureLines(y, movingBounds.height);
     for (const element of otherElements) {
@@ -78,17 +116,27 @@ export function computeDragSnap(
       const bounds = worldBounds(element);
       const targetX = featureLines(bounds.x, bounds.width);
       const targetY = featureLines(bounds.y, bounds.height);
-      matchX = nearestLine(movingX, targetX, bounds.y, bounds.y + bounds.height, threshold, matchX);
-      matchY = nearestLine(movingY, targetY, bounds.x, bounds.x + bounds.width, threshold, matchY);
+      if (options.axis !== 'y') {
+        matchX = nearestLine(movingX, targetX, bounds.y, bounds.y + bounds.height, threshold, matchX, element.id);
+        heldX ??= retainedLine(options.previous?.x, element, bounds, x, movingBounds.width, 'x', releaseThreshold);
+      }
+      if (options.axis !== 'x') {
+        matchY = nearestLine(movingY, targetY, bounds.x, bounds.x + bounds.width, threshold, matchY, element.id);
+        heldY ??= retainedLine(options.previous?.y, element, bounds, y, movingBounds.height, 'y', releaseThreshold);
+      }
     }
+    // Keep the same pair of features while within the wider release tolerance.
+    // A slightly closer neighbor must not make a stationary hand alternate lines.
+    matchX = heldX ?? matchX;
+    matchY = heldY ?? matchY;
   }
 
   function correction(match: LineMatch | undefined, position: number): number {
     if (match) return match.correction;
     return options.gridEnabled ? snapToGrid(position, options.gridSize) - position : 0;
   }
-  const dx = rawDelta.x + correction(matchX, x);
-  const dy = rawDelta.y + correction(matchY, y);
+  const dx = options.axis === 'y' ? 0 : rawDelta.x + correction(matchX, x);
+  const dy = options.axis === 'x' ? 0 : rawDelta.y + correction(matchY, y);
   const guides: SnapGuide[] = [];
   if (matchX) {
     const top = movingBounds.y + dy;
@@ -108,5 +156,9 @@ export function computeDragSnap(
       end: Math.max(left + movingBounds.width, matchY.end) + 12,
     });
   }
-  return { dx, dy, guides };
+  // Passing previous (including undefined on the first frame) opts into memory;
+  // existing stateless callers keep their original result shape and behavior.
+  const memory = Object.hasOwn(options, 'previous') && (matchX || matchY)
+    ? { ...(matchX && { x: matchX.memory }), ...(matchY && { y: matchY.memory }) } : undefined;
+  return { dx, dy, guides, ...(memory && { memory }) };
 }
