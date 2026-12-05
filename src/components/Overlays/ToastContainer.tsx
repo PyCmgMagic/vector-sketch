@@ -59,7 +59,7 @@ export function ToastContainer() {
     <ul
       aria-label="通知"
       data-theme={theme}
-      className="pointer-events-none fixed top-14 right-4 z-50 flex max-h-[calc(100dvh-4.5rem)] w-max max-w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 overflow-y-auto"
+      className="pointer-events-none fixed inset-x-0 bottom-20 z-50 mx-auto flex max-h-[calc(100dvh-10rem)] w-max max-w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 overflow-y-auto max-md:bottom-40"
     >
       {toasts.map(toast => <ToastItem key={toast.id} toast={toast} theme={theme} />)}
     </ul>,
