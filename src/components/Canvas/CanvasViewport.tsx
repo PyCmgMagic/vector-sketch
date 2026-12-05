@@ -155,7 +155,7 @@ export function CanvasViewport({ onOpenProject }: { onOpenProject: (file: File) 
           {marquee && <MarqueeOverlay bounds={marquee} zoom={zoom} />}
         </g>
       </svg>
-      {elements.length === 0 && <EmptyCanvasWelcome size={size} />}
+      {elements.length === 0 && (tool === 'select' || tool === 'hand') && <EmptyCanvasWelcome size={size} />}
       {mode === 'idle' && !mapPanning && (
         <FloatingActionBar elements={elements} selectedIds={selectedIds} size={size} viewport={viewport} />
       )}
