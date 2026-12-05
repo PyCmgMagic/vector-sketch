@@ -1,0 +1,393 @@
+{
+  "schemaVersion": 1,
+  "name": "实验设备借用流程",
+  "updatedAt": "2026-12-05T10:22:25.353Z",
+  "canvas": {
+    "background": "#FFFFFF",
+    "theme": "light",
+    "gridEnabled": false,
+    "gridSize": 20,
+    "snapEnabled": true
+  },
+  "elements": [
+    {
+      "id": "rect_9be7bdeffb372f3c2038a2b4ab67ec2d",
+      "name": "提交申请",
+      "groupId": null,
+      "x": 260,
+      "y": 390,
+      "width": 190,
+      "height": 84,
+      "rotation": 0,
+      "visible": true,
+      "locked": false,
+      "style": {
+        "stroke": "#5B5BD6",
+        "fill": "#F0F1FE",
+        "strokeWidth": 2,
+        "strokeDash": "solid",
+        "opacity": 1,
+        "shadow": false
+      },
+      "type": "rect",
+      "cornerRadius": 0,
+      "label": {
+        "text": "提交申请",
+        "fontFamily": "sans",
+        "fontSize": 16,
+        "color": "#272962"
+      }
+    },
+    {
+      "id": "arrow_fde2cece1622211e0e7ad91c969e82c3",
+      "name": "箭头",
+      "groupId": null,
+      "x": 450,
+      "y": 432,
+      "width": 40,
+      "height": 0,
+      "rotation": 0,
+      "visible": true,
+      "locked": false,
+      "style": {
+        "stroke": "#1E3A8A",
+        "fill": "none",
+        "strokeWidth": 2,
+        "strokeDash": "solid",
+        "opacity": 1,
+        "shadow": false
+      },
+      "type": "arrow",
+      "startPoint": {
+        "x": 450,
+        "y": 432
+      },
+      "endPoint": {
+        "x": 490,
+        "y": 432
+      },
+      "startBinding": {
+        "elementId": "rect_9be7bdeffb372f3c2038a2b4ab67ec2d",
+        "side": "right"
+      },
+      "endBinding": {
+        "elementId": "rect_1618d0f7845d7f3043316edf371eaa4f",
+        "side": "left"
+      },
+      "startHead": "none",
+      "endHead": "arrow",
+      "routeMode": "orthogonal"
+    },
+    {
+      "id": "rect_1618d0f7845d7f3043316edf371eaa4f",
+      "name": "提交申请",
+      "groupId": null,
+      "x": 490,
+      "y": 390,
+      "width": 190,
+      "height": 84,
+      "rotation": 0,
+      "visible": true,
+      "locked": false,
+      "style": {
+        "stroke": "#5B5BD6",
+        "fill": "#F0F1FE",
+        "strokeWidth": 2,
+        "strokeDash": "solid",
+        "opacity": 1,
+        "shadow": false
+      },
+      "type": "rect",
+      "cornerRadius": 0,
+      "label": {
+        "text": "校验材料",
+        "fontFamily": "sans",
+        "fontSize": 16,
+        "color": "#272962"
+      }
+    },
+    {
+      "id": "arrow_a403aeebbf8167881b7ce356a61106f1",
+      "name": "箭头",
+      "groupId": null,
+      "x": 680,
+      "y": 432,
+      "width": 40,
+      "height": 0,
+      "rotation": 0,
+      "visible": true,
+      "locked": false,
+      "style": {
+        "stroke": "#1E3A8A",
+        "fill": "none",
+        "strokeWidth": 2,
+        "strokeDash": "solid",
+        "opacity": 1,
+        "shadow": false
+      },
+      "type": "arrow",
+      "startPoint": {
+        "x": 680,
+        "y": 432
+      },
+      "endPoint": {
+        "x": 720,
+        "y": 432
+      },
+      "startBinding": {
+        "elementId": "rect_1618d0f7845d7f3043316edf371eaa4f",
+        "side": "right"
+      },
+      "endBinding": {
+        "elementId": "rect_cbdd0e89f5cfda8a7a72373956b240cf",
+        "side": "left"
+      },
+      "startHead": "none",
+      "endHead": "arrow",
+      "routeMode": "orthogonal"
+    },
+    {
+      "id": "rect_cbdd0e89f5cfda8a7a72373956b240cf",
+      "name": "提交申请",
+      "groupId": null,
+      "x": 720,
+      "y": 390,
+      "width": 190,
+      "height": 84,
+      "rotation": 0,
+      "visible": true,
+      "locked": false,
+      "style": {
+        "stroke": "#5B5BD6",
+        "fill": "#F0F1FE",
+        "strokeWidth": 2,
+        "strokeDash": "solid",
+        "opacity": 1,
+        "shadow": false
+      },
+      "type": "diamond",
+      "label": {
+        "text": "审核通过",
+        "fontFamily": "sans",
+        "fontSize": 16,
+        "color": "#272962"
+      }
+    },
+    {
+      "id": "arrow_1aacb1a123c34337cf68deec5ef0c08e",
+      "name": "箭头",
+      "groupId": null,
+      "x": 910,
+      "y": 364.055412371134,
+      "width": 40,
+      "height": 67.94458762886597,
+      "rotation": 0,
+      "visible": true,
+      "locked": false,
+      "style": {
+        "stroke": "#1E3A8A",
+        "fill": "none",
+        "strokeWidth": 2,
+        "strokeDash": "solid",
+        "opacity": 1,
+        "shadow": false
+      },
+      "type": "arrow",
+      "startPoint": {
+        "x": 910,
+        "y": 432
+      },
+      "endPoint": {
+        "x": 950,
+        "y": 364.055412371134
+      },
+      "startBinding": {
+        "elementId": "rect_cbdd0e89f5cfda8a7a72373956b240cf",
+        "side": "right"
+      },
+      "endBinding": {
+        "elementId": "diamond_162c7e72a3603e6c81c676a994a65c6a",
+        "side": "left"
+      },
+      "startHead": "none",
+      "endHead": "arrow",
+      "routeMode": "orthogonal",
+      "label": {
+        "text": "通过",
+        "fontFamily": "sans",
+        "fontSize": 14,
+        "color": "#1E3A8A"
+      }
+    },
+    {
+      "id": "diamond_162c7e72a3603e6c81c676a994a65c6a",
+      "name": "提交申请",
+      "groupId": null,
+      "x": 950,
+      "y": 322.055412371134,
+      "width": 190,
+      "height": 84,
+      "rotation": 0,
+      "visible": true,
+      "locked": false,
+      "style": {
+        "stroke": "#953EA3",
+        "fill": "#FBEBFB",
+        "strokeWidth": 2,
+        "strokeDash": "solid",
+        "opacity": 1,
+        "shadow": false
+      },
+      "type": "cylinder",
+      "label": {
+        "text": "预约入库",
+        "fontFamily": "sans",
+        "fontSize": 20,
+        "color": "#53195D"
+      }
+    },
+    {
+      "id": "arrow_a2b05af758440fa518c121477c00a435",
+      "name": "箭头",
+      "groupId": null,
+      "x": 1140,
+      "y": 364.055412371134,
+      "width": 40,
+      "height": 67.94458762886597,
+      "rotation": 0,
+      "visible": true,
+      "locked": false,
+      "style": {
+        "stroke": "#1E3A8A",
+        "fill": "none",
+        "strokeWidth": 2,
+        "strokeDash": "solid",
+        "opacity": 1,
+        "shadow": false
+      },
+      "type": "arrow",
+      "startPoint": {
+        "x": 1140,
+        "y": 364.055412371134
+      },
+      "endPoint": {
+        "x": 1180,
+        "y": 432
+      },
+      "startBinding": {
+        "elementId": "diamond_162c7e72a3603e6c81c676a994a65c6a",
+        "side": "right"
+      },
+      "endBinding": {
+        "elementId": "cylinder_e0a919276d27388c762aa2fbb97ed862",
+        "side": "left"
+      },
+      "startHead": "none",
+      "endHead": "arrow",
+      "routeMode": "orthogonal"
+    },
+    {
+      "id": "cylinder_e0a919276d27388c762aa2fbb97ed862",
+      "name": "提交申请",
+      "groupId": null,
+      "x": 1180,
+      "y": 390,
+      "width": 190,
+      "height": 84,
+      "rotation": 0,
+      "visible": true,
+      "locked": false,
+      "style": {
+        "stroke": "#5B5BD6",
+        "fill": "#F0F1FE",
+        "strokeWidth": 2,
+        "strokeDash": "solid",
+        "opacity": 1,
+        "shadow": false
+      },
+      "type": "rect",
+      "label": {
+        "text": "领取设备",
+        "fontFamily": "sans",
+        "fontSize": 16,
+        "color": "#272962"
+      },
+      "cornerRadius": 0
+    },
+    {
+      "id": "arrow_72fd0cc26b527c09197220c43a75c880",
+      "name": "箭头",
+      "groupId": null,
+      "x": 815,
+      "y": 474,
+      "width": 0,
+      "height": 40,
+      "rotation": 0,
+      "visible": true,
+      "locked": false,
+      "style": {
+        "stroke": "#1E3A8A",
+        "fill": "none",
+        "strokeWidth": 2,
+        "strokeDash": "solid",
+        "opacity": 1,
+        "shadow": false
+      },
+      "type": "arrow",
+      "startPoint": {
+        "x": 815,
+        "y": 474
+      },
+      "endPoint": {
+        "x": 815,
+        "y": 514
+      },
+      "startBinding": {
+        "elementId": "rect_cbdd0e89f5cfda8a7a72373956b240cf",
+        "side": "bottom"
+      },
+      "endBinding": {
+        "elementId": "diamond_8c99b5e9dbe6f134311fa2408cc6ff4e",
+        "side": "top"
+      },
+      "startHead": "none",
+      "endHead": "arrow",
+      "routeMode": "orthogonal",
+      "label": {
+        "text": "退回",
+        "fontFamily": "sans",
+        "fontSize": 14,
+        "color": "#1E3A8A"
+      }
+    },
+    {
+      "id": "diamond_8c99b5e9dbe6f134311fa2408cc6ff4e",
+      "name": "提交申请",
+      "groupId": null,
+      "x": 720,
+      "y": 514,
+      "width": 190,
+      "height": 84,
+      "rotation": 0,
+      "visible": true,
+      "locked": false,
+      "style": {
+        "stroke": "#6550B9",
+        "fill": "#F4F0FE",
+        "strokeWidth": 2,
+        "strokeDash": "solid",
+        "opacity": 1,
+        "shadow": false
+      },
+      "type": "rect",
+      "label": {
+        "text": "补充资料",
+        "fontFamily": "sans",
+        "fontSize": 16,
+        "color": "#2F265F"
+      },
+      "cornerRadius": 0
+    }
+  ],
+  "groups": {}
+}

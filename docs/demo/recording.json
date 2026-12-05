@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-05",
+  "commit": "618f8226e195cc9b027507fc1a59bdb5d95a50b1",
+  "viewport": {
+    "width": 1920,
+    "height": 1000
+  },
+  "clipStart": 0.871,
+  "clipEnd": 195.696,
+  "subtitles": 14,
+  "errors": [],
+  "roundtrip": "elements and groups equal",
+  "source": "Real browser interactions; only a cursor/highlight overlay is injected. No application state injection."
+}

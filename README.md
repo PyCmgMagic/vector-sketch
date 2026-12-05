@@ -179,4 +179,4 @@ Windows Server 2025 全新环境已按上述命令完成安装、386 项测试�
 | 开发文档 | [系统设计](docs/DESIGN.md) · [V2 升级规范](docs/UPGRADE_V2_SPEC.md) · [实现与复现记录](docs/DEVELOPMENT.md) |
 | 成员与核心编码分工 | 待补充 |
 | 成员参与排名 | 待补充 |
-| 演示视频链接 | [观看实机演示（2 分 01 秒，中文字幕）](docs/demo.mp4) |
+| 演示视频链接 | [观看最新版实机演示（3 分 15 秒，1080p，中文字幕）](docs/demo.mp4) · [字幕](docs/demo.srt) · [录制说明与示例文件](docs/DEMO.md) |
