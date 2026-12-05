@@ -32,11 +32,11 @@ export async function insertImageFiles(files: File[], size: CanvasSize, screenPo
     if (state.documentSession !== documentSession) return;
     const name = file.name || '图片';
     if (!isImageMimeType(file.type)) {
-      state.pushToast('error', `「${name}」不是图片文件。`);
+      state.pushToast('error', `「${name}」不是图片文件`);
       continue;
     }
     if (file.size > MAX_IMAGE_BYTES) {
-      state.pushToast('error', `「${name}」超过单张图片 5 MiB 的上限。`);
+      state.pushToast('error', `「${name}」超过 5 MiB，请压缩后再插入`);
       continue;
     }
     try {
@@ -44,7 +44,7 @@ export async function insertImageFiles(files: File[], size: CanvasSize, screenPo
       const sourceError = imageSourceError(src);
       if (sourceError) {
         if (useEditorStore.getState().documentSession === documentSession) {
-          state.pushToast('error', `「${name}」：${sourceError}。`);
+          state.pushToast('error', `「${name}」：${sourceError}`);
         }
         continue;
       }
@@ -65,7 +65,7 @@ export async function insertImageFiles(files: File[], size: CanvasSize, screenPo
       }));
     } catch {
       if (useEditorStore.getState().documentSession === documentSession) {
-        state.pushToast('error', `无法读取「${name}」，请选择浏览器可打开的图片。`);
+        state.pushToast('error', `无法读取「${name}」，请换用 PNG、JPEG 等常见格式`);
       }
     }
   }

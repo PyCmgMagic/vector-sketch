@@ -32,7 +32,7 @@ export function ImageProperties({ element }: { element: ImageElement }) {
       });
     } catch {
       const store = useEditorStore.getState();
-      if (store.documentSession === documentSession) store.pushToast('error', '无法读取图片原始比例。');
+      if (store.documentSession === documentSession) store.pushToast('error', '无法读取图片原始比例');
     } finally {
       setRestoring(false);
     }

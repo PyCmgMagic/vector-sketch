@@ -642,7 +642,7 @@ async function verifyTouchWorkspace(browser, url) {
     }
     const dropped = JSON.stringify({ ...blank, name: '拖入的空白项目' });
     await dropProjects([['first.vdraft.json', dropped], ['second.vdraft.json', dropped]]);
-    await page.getByRole('alert').filter({ hasText: '请单独拖入一个项目文件' }).waitFor();
+    await page.getByRole('alert').filter({ hasText: '一次只能拖入一个项目文件' }).waitFor();
     await elementCount(saved.elements.length);
     await dropProjects([['drawing.VDRAFT.JSON', dropped]]);
     await elementCount(0);

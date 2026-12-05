@@ -95,7 +95,7 @@ export function CanvasViewport({ onOpenProject }: { onOpenProject: (file: File) 
       const project = files.find(file => /\.json$/i.test(file.name));
       if (project) {
         if (files.length === 1) onOpenProject(project);
-        else useEditorStore.getState().pushToast('error', '请单独拖入一个项目文件。');
+        else useEditorStore.getState().pushToast('error', '一次只能拖入一个项目文件');
       } else {
         void insertImageFiles(files, rect, point);
       }
