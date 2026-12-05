@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from
 import { roundCoord } from '../../core/geometry/bounds';
 import type { DocumentSnapshot } from '../../core/model/types';
 import { useEditorStore } from '../../store/useEditorStore';
+import { MAX_CANVAS_COORDINATE } from '../../core/model/validator';
 
 export const control = 'h-8 min-w-0 rounded-lg border border-transparent bg-(--control) px-2.5 text-[13px] text-(--ink) outline-none focus-visible:border-(--primary) focus-visible:ring-2 focus-visible:ring-(--primary-soft)';
 export const button = control + ' inline-flex items-center justify-center gap-1.5 transition-colors hover:bg-(--hover) disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-(--primary-soft) aria-pressed:text-(--primary) motion-reduce:transition-none';
@@ -57,7 +58,7 @@ export function NumberField({ label, value, onCommit, min, unit, integer = false
         }
       }}
       onBlur={e => {
-        const input = e.currentTarget.valueAsNumber;
+        const input = Math.max(-MAX_CANVAS_COORDINATE, Math.min(MAX_CANVAS_COORDINATE, e.currentTarget.valueAsNumber));
         const next = integer ? roundCoord(input) : input;
         if (draft !== null && Number.isFinite(next) && e.currentTarget.validity.valid && next !== value) {
           onCommit(next);

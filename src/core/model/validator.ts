@@ -50,6 +50,16 @@ const nonNegative: Reader<number> = (v, p) => {
   const n = finite(v, p);
   return n >= 0 ? n : invalid(p, '不能为负数');
 };
+/** Canvas coordinates beyond this magnitude lose float precision and stall connector routing. */
+export const MAX_CANVAS_COORDINATE = 1e7;
+const coordinate: Reader<number> = (v, p) => {
+  const n = finite(v, p);
+  return Math.abs(n) <= MAX_CANVAS_COORDINATE ? n : invalid(p, `绝对值不能超过 ${MAX_CANVAS_COORDINATE}`);
+};
+const extent: Reader<number> = (v, p) => {
+  const n = coordinate(v, p);
+  return n >= 0 ? n : invalid(p, '不能为负数');
+};
 const positive: Reader<number> = (v, p) => {
   const n = finite(v, p);
   return n > 0 ? n : invalid(p, '必须大于零');
@@ -97,7 +107,7 @@ const arrowHead = choice('none', 'arrow', 'dot');
 
 function point(value: unknown, path: string): Point {
   const field = fields(value, path);
-  return { x: field('x', finite), y: field('y', finite) };
+  return { x: field('x', coordinate), y: field('y', coordinate) };
 }
 
 function style(value: unknown, path: string): ElementStyle {
@@ -144,10 +154,10 @@ function element(value: unknown, path: string): CanvasElement {
     name: field('name', nonBlank),
     groupId: field('groupId', nullable(nonBlank)),
     ...(frameId === undefined ? {} : { frameId }),
-    x: field('x', finite),
-    y: field('y', finite),
-    width: field('width', nonNegative),
-    height: field('height', nonNegative),
+    x: field('x', coordinate),
+    y: field('y', coordinate),
+    width: field('width', extent),
+    height: field('height', extent),
     rotation: field('rotation', finite),
     visible: field('visible', boolean),
     locked: field('locked', boolean),

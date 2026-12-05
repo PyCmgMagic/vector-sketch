@@ -303,3 +303,17 @@ describe('embedded image elements', () => {
     expect(() => serializeDocument(doc)).toThrow();
   });
 });
+
+describe('坐标范围', () => {
+  it('拒绝超出安全范围的坐标与尺寸，避免正交连线计算卡死', async () => {
+    const { validateDocument } = await import('../core/model/validator');
+    const rect = (id: string, x: number, size = 100) => ({ id, type: 'rect', name: id, groupId: null, x, y: x, width: size, height: size,
+      rotation: 0, visible: true, locked: false, cornerRadius: 0,
+      style: { stroke: '#000000', fill: '#FFFFFF', strokeWidth: 2, strokeDash: 'solid', opacity: 1 } });
+    const doc = (elements: unknown[]) => ({ schemaVersion: 1, name: 'x', updatedAt: '2026-12-05T00:00:00Z',
+      canvas: { background: '#FFFFFF', theme: 'light', gridEnabled: false, gridSize: 20, snapEnabled: false }, elements, groups: {} });
+    expect(validateDocument(doc([rect('a', 1e200)])).ok).toBe(false);
+    expect(validateDocument(doc([rect('a', 0, 1e300)])).ok).toBe(false);
+    expect(validateDocument(doc([rect('a', -9_000_000)])).ok).toBe(true);
+  });
+});
