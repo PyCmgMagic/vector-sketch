@@ -176,6 +176,6 @@ Windows Server 2025 全新环境已按上述命令完成安装、386 项测试�
 | 材料 | 内容 |
 | --- | --- |
 | 代码仓库 | [PyCmgMagic/vector-sketch](https://github.com/PyCmgMagic/vector-sketch) |
-| 开发文档 | [系统设计](docs/DESIGN.md) · [V2 升级规范](docs/UPGRADE_V2_SPEC.md) · [实现与复现记录](docs/DEVELOPMENT.md) |
+| 开发文档 | [实现与复现记录](docs/DEVELOPMENT.md) · [系统设计](docs/DESIGN.md) · [接口契约](docs/CONTRACTS.md) |
 | 成员排名与核心编码分工 | [四位成员的参与排名、分工与代表提交](docs/TEAM.md) |
 | 演示视频链接 | [观看最新版实机演示（3 分 15 秒，1080p，中文字幕）](docs/demo.mp4) · [字幕](docs/demo.srt) · [录制说明与示例文件](docs/DEMO.md) |

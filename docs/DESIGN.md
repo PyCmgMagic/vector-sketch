@@ -6,7 +6,7 @@
 > **交付形态**：100% 纯前端零后端依赖，本地 `pnpm install && pnpm dev` 一键运行复现  
 > **配套设计文档**：
 > - 冻结接口与数据契约：[CONTRACTS.md](./CONTRACTS.md)
-> - 多会话并发开发与 Codex 指挥蓝图：[CODEX_ORCHESTRATION.md](./CODEX_ORCHESTRATION.md)
+> - 实现、测试与复现记录：[DEVELOPMENT.md](./DEVELOPMENT.md)
 
 ---
 
@@ -229,7 +229,6 @@ flowchart TD
 ├── docs/
 │   ├── DESIGN.md                    # 本文档（全生命周期架构与功能总纲）
 │   ├── CONTRACTS.md                 # 冻结的数据类型、核心纯函数与 Store 接口契约
-│   ├── CODEX_ORCHESTRATION.md       # 多会话并发开发 DAG、文件写锁与 Codex 派发规范
 │   ├── DEVELOPMENT.md               # 开发实现总结、测试报告与复现记录（Wave 4 产出）
 │   └── AI_COLLABORATION.md          # 独立 AI 使用声明与技术纠偏案例（Wave 4 产出）
 ├── src/

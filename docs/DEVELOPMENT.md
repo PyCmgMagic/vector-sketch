@@ -2,11 +2,11 @@
 
 ## 2026-12-05 演示材料更新
 
-以 `618f822` 的生产构建重新录制 [项目演示](demo.mp4)，覆盖空白构图、节点延伸与换形、连线条件、字体配色、变换和历史、查找、文件重开及 SVG／PNG 导出。字幕放在画面外的独立底栏；保存项目、导出图片及可复录脚本一并收录，见 [录制说明](DEMO.md)。
+以 `618f822` 的生产构建重新录制 [项目演示](demo.mp4)，覆盖空白构图、节点延伸与换形、连线条件、字体配色、变换和历史、查找、文件重开及 SVG／PNG 导出。字幕放在画面下方的独立区域。仓库收录可编辑示例和复录脚本，见 [录制说明](DEMO.md)。
 
 录制脚本通过真实 UI 检查文件往返后元素和分组一致、五条箭头保持两端绑定、实际 SVG 文字存在以及 PNG 宽度为 1600px；没有注入编辑器 Store。正式视频经全片解码和关键帧抽查。此次未修改产品代码，也不将录制流程当作重新执行全部工程测试。
 
-## 当前工作区：2026-12-04 字体与排版
+## 2026-12-04 字体与排版
 
 界面采用本地提供的 IBM Plex Sans、Noto Sans SC 与 IBM Plex Mono，统一标题、字段、分组和数字信息的排版角色。属性面板和绘图设置共用原生 radio 字体预览卡，字号独立成行。作品的字体键、设备字体栈及文件格式保持兼容。设计、依赖版本、许可和加载策略见 [字体与排版](typography.md)。
 
@@ -97,13 +97,13 @@
 | `pnpm test` | 22 个测试文件，486 项通过 |
 | `pnpm test:browser` | 生产构建及全部三个浏览器脚本通过，无未捕获浏览器异常 |
 
-补充回归覆盖锁定 Frame 不隐式带入多选变换、直接导出的 Frame 绘制顺序，以及极小／极大尺寸数值稳定性。新增与修改的文本文件经过严格 UTF-8 无 BOM 检查。截图保存在 [本轮证据目录](review-evidence/2026-12-02-diagram-workflow/)。
+补充回归覆盖锁定 Frame 不隐式带入多选变换、直接导出的 Frame 绘制顺序，以及极小／极大尺寸数值稳定性。新增与修改的文本文件经过严格 UTF-8 无 BOM 检查。
 
 上轮 GitHub Actions [46900298657](https://github.com/PyCmgMagic/vector-sketch/actions/runs/46900298657) 在安装浏览器系统依赖时失败：`ubuntu-latest` 解析到 Ubuntu 26.04，而固定的 Playwright 1.58.2 不支持该系统。本轮将 `.github/workflows/verify.yml` 固定到其支持的 Ubuntu 24.04，保留其余验证命令。远端执行结果须以该提交对应的 Actions 记录为准。
 
 ## 历史验收：2026-12-02 编辑增强
 
-在 `16832fc` 开发基线上完成文字自动排版、多选整体变换、图片比例、结构化剪贴板、个人组件库以及文件兼容性改进；推送前已整合远端 `8297626`，保留 Mermaid 导入、分道路由、增量缓存和演示材料。完整范围、模块和边界见 [编辑增强交付记录](EDITING_UPGRADE.md)。以下记录对应本轮整合实现的本地验证，不代表后续任意提交或远端 CI 结果。
+在 `16832fc` 开发基线上完成文字自动排版、多选整体变换、图片比例、结构化剪贴板、个人组件库以及文件兼容性改进；推送前已整合远端 `8297626`，保留 Mermaid 导入、分道路由、增量缓存和演示材料。使用方式见 [README 的编辑增强说明](../README.md#编辑增强)。以下记录对应本轮整合实现的本地验证，不代表后续任意提交或远端 CI 结果。
 
 环境：Windows、Node.js 24.13.0、pnpm 11.29.0、Playwright 1.58.2、Chromium 145.0.7632.6。
 
@@ -223,9 +223,9 @@ pnpm add -D -E @vitest/coverage-v8@3.2.7
 pnpm exec vitest run --coverage --coverage.include='src/core/**/*.ts' --coverage.include='src/store/**/*.ts' --coverage.include='src/presets/**/*.ts' --coverage.exclude='src/core/model/types.ts' --coverage.exclude='src/store/editorStoreTypes.ts' --coverage.reporter=text --coverage.reporter=json-summary
 ```
 
-### V2 增量升级与最新全仓门禁（2026-12-02）
+### V2 增量升级与全仓验证（2026-12-02）
 
-在首版全链路闭环基础上，项目依据 [V2 升级规范](./UPGRADE_V2_SPEC.md) 完成了表现力、画布效率交互与 6 项浏览器实测瑕疵的整体升级（对应提交 `c29e676`、`2833fba`、`e49a073`、`5aae4fd`、`d06e571`）：
+在首版全链路闭环基础上，项目完成了表现力、画布效率交互与 6 项浏览器实测瑕疵的整体升级（对应提交 `c29e676`、`2833fba`、`e49a073`、`5aae4fd`、`d06e571`）：
 
 - **11 类矢量元素与统一样式**：在保留 `schemaVersion: 1` 向后兼容的前提下，新增 `cylinder`（数据库圆柱）、`parallelogram`（输入输出）、`document`（文档卡片）与 `frame`（虚线模块容器）四类可连接图形，通过共享几何模块 [shapes.ts](../src/core/geometry/shapes.ts) 保证画布与 SVG 导出像素一致；新增可选 `style.shadow` 共享 SVG 柔和投影滤镜。
 - **三次贝塞尔曲线连线与中点标签**：`router.ts` 新增 `computeConnectorSvgPath` 统一输出直线、正交折线与三次贝塞尔曲线（`curved`）路径及精确几何中点（折线 50% 弧长点 / 曲线 `t = 0.5` 点），渲染与导出时均带画布底色圆角胶囊防线条穿字。

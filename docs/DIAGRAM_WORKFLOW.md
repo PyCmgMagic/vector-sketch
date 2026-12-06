@@ -67,4 +67,4 @@ pnpm test
 pnpm test:browser
 ```
 
-界面证据：[容器成员](review-evidence/2026-12-02-diagram-workflow/frame-members.png)、[标签位置](review-evidence/2026-12-02-diagram-workflow/label-position.png)、[报告出图](review-evidence/2026-12-02-diagram-workflow/report-export.png)、[窄屏下载入口](review-evidence/2026-12-02-diagram-workflow/report-export-mobile-actions.png)。浏览器仿真结果不等同于真实 iOS／Safari 等全平台验证。
+移动端验收采用 Chromium 仿真。真机 iOS／Safari 尚待验证。
